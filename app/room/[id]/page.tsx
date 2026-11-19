@@ -32,7 +32,7 @@ type Field = {
 
 type RoomData = {
   id: string
-
+  isCompleted: boolean
   responses: {
     fieldId: string
     value: string
@@ -52,13 +52,19 @@ export default function RoomPage({
 }) {
   const [data, setData] = useState<RoomData | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
-  const [lockedFields, setLockedFields] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [activeField, setActiveField] = useState<string | null>(null)
   const [showModal, setShowModal] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const {data: session, status,} = useSession()
   const [saving, setSaving] = useState(false)
+  const [autoSaveStatus, setAutoSaveStatus] =
+  useState<
+    'idle' |
+    'saving' |
+    'saved'
+  >('idle')
+
   const router = useRouter()
   const [containerSize, setContainerSize] = useState({
     width: 1,
@@ -80,11 +86,7 @@ export default function RoomPage({
 
       const { id } = await params
 
-      const res =
-        await fetch(
-          `/api/room/${id}`
-        )
-
+      const res = await fetch(`/api/room/${id}`)
       if (!res.ok) {
         throw new Error(
           'Error cargando room'
@@ -111,15 +113,6 @@ export default function RoomPage({
 
       setValues(initialValues)
 
-      setLockedFields(
-        json.responses.map(
-          (
-            r: {
-              fieldId: string
-            }
-          ) => r.fieldId
-        )
-      )
       return json
 
     } catch (err) {
@@ -306,6 +299,23 @@ export default function RoomPage({
 
     }
 
+    const confirmation =
+      await Swal.fire({
+        icon: 'warning',
+        title:'Finalizar documento',
+        text:'Una vez guardado ya no podrá ser editado.',
+        showCancelButton: true,
+        confirmButtonText:'Finalizar',
+        cancelButtonText:'Cancelar',
+        confirmButtonColor:'#3b82f6',
+      })
+
+    if (
+      !confirmation.isConfirmed
+    ) {
+      setSaving(false)
+      return
+    }
     const responses = Object.entries(values).map(
       ([fieldId, value]) => ({
         fieldId,
@@ -324,11 +334,26 @@ export default function RoomPage({
     if (!res.ok) {
       throw new Error()
     }
+    
+    const completeRes =
+      await fetch(
+        `/api/room/${data.id}/complete`,
+        {
+          method: 'POST',
+        }
+      )
 
+    if (!completeRes.ok) {
+      throw new Error()
+    }
+    
+    await loadRoom()
+    localStorage.removeItem(`room-${data.id}`)
+    
     await Swal.fire({
       icon: 'success',
       iconColor: '#22c55e',
-      title: 'Datos guardados',
+      title: 'Documento finalizado',
       text: 'La información se guardó correctamente.',
       confirmButtonColor: '#3b82f6',
     })
@@ -347,7 +372,7 @@ export default function RoomPage({
 }
 
 async function autoSave() {
-
+  setAutoSaveStatus('saving')
   if (!data) return
 
   const responses =
@@ -374,10 +399,26 @@ async function autoSave() {
         })
       }
     )
+    setAutoSaveStatus('saved')
+    setTimeout(() => {
+
+      setAutoSaveStatus('idle')
+
+    }, 5000)
 
   } catch (err) {
 
     console.error(err)
+
+    Swal.fire({
+      toast: true,
+      position: 'bottom-end',
+      icon: 'error',
+      title: 'No fue posible guardar automáticamente',
+      showConfirmButton: false,
+      timer: 4000,
+      timerProgressBar: true,
+    })
 
   }
 
@@ -402,7 +443,7 @@ useEffect(() => {
 
     autoSave()
 
-  }, 60000)
+  }, 3000)
 
   return () => clearTimeout(timeout)
 
@@ -490,12 +531,27 @@ useEffect(() => {
           <h1 className="font-semibold text-gray-800">
             {data.document.name || 'Documento'}
           </h1>
+          <div className="text-sm">
+
+          {autoSaveStatus === 'saving' && (
+            <span className="text-amber-600">
+              ● Guardando...
+            </span>
+          )}
+
+          {autoSaveStatus === 'saved' && (
+            <span className="text-green-600">
+              ✓ Guardado automáticamente
+            </span>
+          )}
+
+        </div>
         </div>
 
         <button disabled={loading || saving} onClick={handleSubmit}
           className="flex items-center gap-2 bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition shadow"
         >
-          Guardar datos
+          Guardar documento
         </button>
       </div>
 
@@ -571,10 +627,19 @@ useEffect(() => {
                   values[f.id] ? (
                     <img
                       src={values[f.id]}
-                      className="w-full h-full object-contain border border-red-400"
+                      className={`
+                        w-full
+                        h-full
+                        object-contain
+                        ${
+                          data.isCompleted
+                            ? ''
+                            : 'border border-red-400'
+                        }
+                      `}
                     />
                   ) : (
-                    <button disabled={lockedFields.includes(f.id)}
+                    <button disabled={data.isCompleted}
                       onClick={() => openSignature(f.id)}
                       className="w-full h-full border-2 border-red-400 bg-gray-50 text-xs text-gray-500 rounded"
                     >
@@ -582,7 +647,7 @@ useEffect(() => {
                     </button>
                   )
                 ) : (
-                  <input disabled={lockedFields.includes(f.id)}
+                  <input disabled={data.isCompleted}
                     type={isNumber ? 'number' : 'text'}
                     placeholder={
                       isNumber
@@ -612,11 +677,11 @@ useEffect(() => {
                       px-1
                       text-sm
                       ${
-                        lockedFields.includes(f.id)
-                        ? 'border-green-500 bg-green-50 cursor-not-allowed'
+                        data.isCompleted
+                        ? 'border-0 outline-none border-white'
                         : isNumber
-                            ? 'border-amber-500'
-                            : 'border-blue-500'
+                          ? 'border-amber-500'
+                          : 'border-blue-500'
                       }
                     `}
                   />

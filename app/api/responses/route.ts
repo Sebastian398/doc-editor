@@ -60,8 +60,7 @@ export async function POST(req: Request) {
 
     }
 
-    const roomId =
-      body.responses[0]?.roomId
+    const roomId = body.responses[0]?.roomId
 
     if (!roomId) {
 
