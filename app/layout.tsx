@@ -1,6 +1,7 @@
+import "./globals.css";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
+import NavigationTracker from '@/components/NavigationTracker'
 import AuthProvider from "@/components/providers/auth-provider";
 
 const geistSans = Geist({
@@ -32,6 +33,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col">
 
         <AuthProvider>
+          <NavigationTracker />
           {children}
         </AuthProvider>
 

@@ -1,9 +1,7 @@
 import { prisma } from '@/lib/db'
 import { sha256 } from '@/lib/crypto'
-import { headers } from 'next/headers'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { generateSignerToken } from '@/lib/token'
 
 import {
   emitDashboardUpdated,
@@ -132,122 +130,13 @@ export async function POST(req: Request) {
 
     const responseHash =
       sha256(
-        JSON.stringify(
-          allResponses
-        )
+        JSON.stringify(allResponses)
       )
 
     await prisma.room.update({
-
-      where: {
-        id: roomId,
-      },
-
-      data: {
-        responseHash,
-        signedAt: new Date(),
-      },
-
+      where: {id: roomId,},
+      data: {responseHash,},
     })
-
-    const room =
-      await prisma.room.findUnique({
-
-        where: {
-          id: roomId,
-        },
-
-      })
-
-    const headersList =
-      await headers()
-
-    const userAgent =
-      headersList.get(
-        'user-agent'
-      )
-
-    const forwardedFor =
-      headersList.get(
-        'x-forwarded-for'
-      )
-
-    const ipAddress =
-      forwardedFor ??
-      'unknown'
-
-    const signerName =
-      session.user.name ??
-      null
-
-    const signerEmail =
-      session.user.email ??
-      null
-
-    const signerToken =
-      generateSignerToken()
-
-    if (
-      room?.documentHash &&
-      room?.responseHash &&
-      room?.signedAt
-    ) {
-
-      await prisma
-        .completionCertificate
-        .upsert({
-
-          where: {
-            roomId,
-          },
-
-          update: {
-            signerToken,
-            signerName,
-            signerEmail,
-            documentHash:
-              room.documentHash,
-            responseHash:
-              room.responseHash,
-            ipAddress,
-            userAgent,
-            signedAt:
-              room.signedAt,
-          },
-
-          create: {
-            roomId,
-            signerToken,
-            signerName,
-            signerEmail,
-            documentHash:
-              room.documentHash,
-            responseHash:
-              room.responseHash,
-            ipAddress,
-            userAgent,
-            signedAt:
-              room.signedAt,
-          },
-
-        })
-
-      await prisma.signatureRecord.create({
-
-        data: {
-          roomId,
-          signerToken,
-          signerName,
-          signerEmail,
-          ipAddress,
-          userAgent,
-          signedAt:
-            room.signedAt,
-        },
-
-      })
-
-    }
 
     emitDashboardUpdated()
     emitRoomUpdated(roomId)
@@ -262,13 +151,8 @@ export async function POST(req: Request) {
     console.error(error)
 
     return Response.json(
-      {
-        error:
-          'No fue posible guardar las respuestas',
-      },
-      {
-        status: 500,
-      }
+      {error: 'No fue posible guardar las respuestas',},
+      {status: 500,}
     )
 
   }

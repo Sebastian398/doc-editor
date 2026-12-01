@@ -77,5 +77,3 @@ io.on('connection', (socket) => {
     }
   )
 })
-
-console.log('Socket server iniciado en puerto 4000')

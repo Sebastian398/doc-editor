@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import Swal from 'sweetalert2'
 import dynamic from 'next/dynamic'
 import { ArrowLeft } from 'lucide-react'
@@ -227,6 +226,19 @@ export default function RoomPage({
   }
 
 }, [])
+
+  function goBack() {
+
+    const lastPage = sessionStorage.getItem('lastPage')
+
+    if (lastPage) {
+      router.push(lastPage)
+      return
+    }
+
+    router.push('/')
+
+  }
 
   function handleChange(fieldId: string, value: string) {
     setValues((prev) => ({
@@ -517,9 +529,7 @@ useEffect(() => {
       <div className="bg-white shadow-sm border-b px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
-            onClick={() =>
-              router.back()
-            }
+            onClick={goBack}
             className="
               text-gray-600
               hover:text-black
