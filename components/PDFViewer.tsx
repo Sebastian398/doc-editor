@@ -32,7 +32,7 @@ export default function PDFViewer({
   onPagesRendered,
 }: Props) {
   const [numPages, setNumPages] = useState(0)
-
+  const [pageWidth, setPageWidth] = useState(800)
   const [pagesInfo, setPagesInfo] = useState<
     {
       pageNumber: number
@@ -63,6 +63,42 @@ export default function PDFViewer({
 
   }, [pagesInfo, onPagesRendered])
 
+  useEffect(() => {
+
+    function updateWidth() {
+
+      const mobileWidth =
+        window.innerWidth
+
+      if (mobileWidth < 640) {
+
+        setPageWidth(
+          mobileWidth - 20
+        )
+
+      } else {
+
+        setPageWidth(800)
+
+      }
+
+    }
+
+    updateWidth()
+
+    window.addEventListener(
+      'resize',
+      updateWidth
+    )
+
+    return () =>
+      window.removeEventListener(
+        'resize',
+        updateWidth
+      )
+
+  }, [])
+
   return (
     <Document
       file={file}
@@ -71,7 +107,7 @@ export default function PDFViewer({
       {preview ? (
         <Page
           pageNumber={1}
-          width={800}
+          width={pageWidth}
           renderAnnotationLayer={false}
           renderTextLayer={false}
           onRenderSuccess={() => {
@@ -91,7 +127,7 @@ export default function PDFViewer({
             <Page
               key={`page_${index + 1}`}
               pageNumber={index + 1}
-              width={800}
+              width={pageWidth}
               renderAnnotationLayer={false}
               renderTextLayer={false}
               onRenderSuccess={(page) => {

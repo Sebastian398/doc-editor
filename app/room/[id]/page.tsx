@@ -229,16 +229,22 @@ export default function RoomPage({
 
   function goBack() {
 
-    const lastPage = sessionStorage.getItem('lastPage')
+  const roomOrigin =
+    sessionStorage.getItem(
+      'roomOrigin'
+    )
 
-    if (lastPage) {
-      router.push(lastPage)
-      return
-    }
+  if (roomOrigin) {
 
-    router.push('/')
+    router.push(roomOrigin)
+
+    return
 
   }
+
+  router.push('/')
+
+}
 
   function handleChange(fieldId: string, value: string) {
     setValues((prev) => ({
@@ -526,10 +532,12 @@ useEffect(() => {
     <div className="min-h-screen bg-gray-100 flex flex-col">
 
       {/* HEADER */}
-      <div className="bg-white shadow-sm border-b px-6 py-3 flex items-center justify-between">
+      <div className="bg-white shadow-sm border-b px-3 sm:px-6 py-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <button
-            onClick={goBack}
+            onClick={() =>
+              router.back()
+            }
             className="
               text-gray-600
               hover:text-black
@@ -559,14 +567,14 @@ useEffect(() => {
         </div>
 
         <button disabled={loading || saving} onClick={handleSubmit}
-          className="flex items-center gap-2 bg-green-500 text-white px-4 py-2 rounded-lg hover:bg-green-600 transition shadow"
+          className="flex items-center gap-2 bg-green-500 text-white px-3 sm:px-4 py-2 text-sm sm:text-base rounded-lg hover:bg-green-600 transition shadow"
         >
           Guardar documento
         </button>
       </div>
 
       {/* CONTENIDO */}
-      <div className="flex flex-1 justify-center p-6">
+      <div className="flex flex-1 justify-center p-2 sm:p-6 overflow-auto">
         <div ref={containerRef} className="relative bg-white shadow-lg rounded-lg w-fit">
 
           <PDFViewer
