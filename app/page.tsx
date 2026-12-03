@@ -1,16 +1,16 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import Link from 'next/link'
-import dynamic from 'next/dynamic'
-import { Download } from 'lucide-react'
-import { Copy } from 'lucide-react'
 import {FileText, Plus, ExternalLink, Pencil, Trash2, Search} from 'lucide-react'
-import { socket } from '@/lib/socket-client'
 import {useSession, signOut,} from 'next-auth/react'
-import { useRouter } from 'next/navigation'
+import { socket } from '@/lib/socket-client'
+import { useEffect, useState } from 'react'
+import { Download } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
+import { Copy } from 'lucide-react'
+import dynamic from 'next/dynamic'
 import { useRef } from 'react'
 import Swal from 'sweetalert2'
+import Link from 'next/link'
 
 type DocumentType = {
   id: string
@@ -32,19 +32,20 @@ type RoomType = {
   answeredFields: number
 }
 
+
 const MiniPDFViewer = dynamic(() => import('@/components/PDFViewer'), {
   ssr: false,
 })
 
 export default function Home() {
-  const {data: session, status} = useSession()
-  const router = useRouter()
+  const {data: session} = useSession()
   const [docs, setDocs] = useState<DocumentType[]>([])
   const [rooms, setRooms] = useState<Record<string, RoomType[]>>({})
   const [roomsLoading, setRoomsLoading] = useState<Record<string, boolean>>({})
   const [roomsError, setRoomsError] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [menuOpen, setMenuOpen] = useState(false)
   const [statusFilter, setStatusFilter] =
   useState<
     'all' |
@@ -325,19 +326,131 @@ export default function Home() {
   )
 
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className="min-h-screen bg-gray-100 overflow-x-hidden">
 
       {/* HEADER */}
-      <header className="bg-white border-b shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="grid grid-cols-[250px_1fr_auto] items-center gap-6">
-            <div className="shrink-0">
-              <h1 className="text-2xl font-bold text-gray-800">
-                Bienvenido {session?.user?.name}
-              </h1>
+      <header className="bg-slate-50 border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
+          <div className="flex flex-col gap-4">
+
+          {/* FILA SUPERIOR */}
+
+          <div className="flex items-center justify-between">
+
+            <h1 className="text-xl sm:text-2xl font-semibold text-slate-800">
+
+              Bienvenido {session?.user?.name}
+
+            </h1>
+
+            <button
+              onClick={() => setMenuOpen(!menuOpen)}
+              className="md:hidden text-gray-700"
+            >
+              {menuOpen ? (
+                <X size={28} />
+              ) : (
+                <Menu size={28} />
+              )}
+            </button>
+
+          </div>
+          {/* DESKTOP */}
+
+          <div className="hidden md:flex items-center gap-4">
+
+            <div className="flex-1">
+
+              <input
+                type="text"
+                placeholder="Buscar documento..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="
+                  w-full
+                  bg-slate-50
+                  border
+                  border-slate-300
+                  rounded-xl
+                  px-4
+                  py-2
+                  text-black
+                  focus:outline-none
+                  focus:ring-2
+                  focus:ring-blue-400
+                "
+              />
+
             </div>
-          
-          <div className="flex-1 max-w-xl">
+
+            <div className="flex items-center gap-1">
+
+              <Link
+                href="/upload"
+                className="
+                  px-4
+                  py-2
+                  rounded-xl
+                  text-blue-500
+                  font-medium
+                  hover:bg-blue-100
+                  transition
+                "
+              >
+                Subir documento
+              </Link>
+
+              {session?.user?.role === 'ADMIN' && (
+
+                <Link
+                  href="/admin/users"
+                  className="
+                    px-3
+                    py-2
+                    rounded-xl
+                    text-gray-600
+                    hover:bg-slate-200
+                    transition
+                  "
+                >
+                  Usuarios
+                </Link>
+
+              )}
+
+              <Link
+                href="/flows"
+                className="
+                  px-3
+                  py-2
+                  rounded-xl
+                  text-gray-600
+                  hover:bg-slate-200
+                  transition
+                "
+              >
+                Flows
+              </Link>
+
+              <button
+                onClick={handleLogout}
+                className="
+                  px-3
+                  py-2
+                  rounded-xl
+                  text-red-600
+                  hover:bg-red-100
+                  transition
+                "
+              >
+                Cerrar sesión
+              </button>
+
+            </div>
+
+          </div>
+          {/* BUSCADOR */}
+          <div className="md:hidden">
             <input
               type="text"
               placeholder="Buscar documento..."
@@ -345,105 +458,136 @@ export default function Home() {
               onChange={(e) => setSearch(e.target.value)}
               className="
                 w-full
-                bg-gray-50
+                bg-slate-50
                 border
-                border-gray-200
+                border-slate-300
                 rounded-xl
                 px-4
                 py-2
                 text-black
                 focus:outline-none
                 focus:ring-2
-                focus:ring-blue-500
+                focus:ring-blue-300
               "
             />
+
           </div>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/upload"
-              className="flex items-center gap-2 px-4 py-2 bg-blue-500 border border-blue-400 text-white font-medium rounded-xl hover:bg-blue-300 hover:shadow-md shadow-sm"
+          {/* MENÚ MÓVIL */}
+
+          {menuOpen && (
+
+            <div
+              className="
+                md:hidden
+                flex
+                flex-col
+                gap-2
+                p-3
+                rounded-2xl
+                bg-slate-50
+                border
+                border-slate-200
+              "
             >
-              <Plus size={16} />
-              Subir documento
-            </Link>
-            {session?.user?.role === 'ADMIN' && (
+
               <Link
-                href="/admin/users"
+                href="/upload"
                 className="
-                  flex
-                  items-center
-                  gap-2
                   px-4
                   py-2
                   rounded-xl
-                  bg-purple-500
-                  border
-                  border-purple-400
-                  hover:bg-purple-300
-                  text-white
+                  text-blue-500
                   font-medium
-                  shadow-sm
-                  hover:shadow-md
-                  ">Usuarios
+                  hover:bg-blue-100
+                  transition
+                  text-center
+                "
+              >
+                Subir documento
               </Link>
-            )}
-            <Link href="/flows"
-              className="flex items-center gap-2 bg-green-500 text-white px-4 py-2 rounded-xl hover:bg-green-300 border border-green-400 shadow-sm hover:shadow-md"
-            >
-              Flows
-            </Link>
-            <button onClick={handleLogout}
 
-              className="
-                flex
-                items-center
-                gap-2
-                bg-red-500
-                text-white
-                px-4
-                py-2
-                rounded-xl
-                hover:bg-red-300
-                border
-                border-red-400
-                shadow-sm
-                hover:shadow-md
-              "
-            >
-              Cerrar sesión
-            </button>
-          </div>
+              {session?.user?.role === 'ADMIN' && (
+                <Link
+                  href="/admin/users"
+                  className="
+                    w-full
+                    text-center
+                    px-4
+                    py-3
+                    rounded-xl
+                    text-slate-700
+                    hover:bg-slate-200
+                    transition
+                    "
+                >
+                  Usuarios
+                </Link>
+              )}
+
+              <Link
+                href="/flows"
+                className="
+                  w-full
+                  text-center
+                  px-4
+                  py-3
+                  rounded-xl
+                  text-slate-600
+                  hover:bg-slate-200
+                  transition
+                  "
+              >
+                Flows
+              </Link>
+
+              <button
+                onClick={handleLogout}
+                className="
+                  w-full
+                  text-center
+                  px-4
+                  py-3
+                  rounded-xl
+                  text-red-600
+                  hover:bg-red-100
+                  transition
+                  "
+              >
+                Cerrar sesión
+              </button>
+            </div>
+          )}
           </div>  
         </div>
       </header>
 
       {/* STATS*/}
       {!loading && (
-        <div className="max-w-6xl mx-auto px-6 pt-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 pt-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
 
             <div className="bg-white rounded-xl shadow p-5">
-              <p className="text-gray-500 text-sm">
+              <p className="text-gray-700 text-sm">
                 Total salas
               </p>
 
-              <h2 className="text-3xl font-bold text-gray-800">
+              <h2 className="text-3xl font-bold text-slate-700">
                 {stats.total}
               </h2>
             </div>
 
             <div className="bg-white rounded-xl shadow p-5">
-              <p className="text-gray-500 text-sm">
+              <p className="text-gray-700 text-sm">
                 Completadas
               </p>
 
-              <h2 className="text-3xl font-bold text-green-600">
+              <h2 className="text-3xl font-bold text-green-500">
                 {stats.completed}
               </h2>
             </div>
 
             <div className="bg-white rounded-xl shadow p-5">
-              <p className="text-gray-500 text-sm">
+              <p className="text-gray-700 text-sm">
                 Pendientes
               </p>
 
@@ -453,11 +597,11 @@ export default function Home() {
             </div>
 
             <div className="bg-white rounded-xl shadow p-5">
-              <p className="text-gray-500 text-sm">
+              <p className="text-gray-700 text-sm">
                 Completitud
               </p>
 
-              <h2 className="text-3xl font-bold text-blue-600">
+              <h2 className="text-3xl font-bold text-blue-500">
                 {stats.percentage}%
               </h2>
             </div>
@@ -467,7 +611,7 @@ export default function Home() {
       )}
 
       {/* CONTENIDO */}
-      <main className="p-6 max-w-6xl mx-auto">
+      <main className="p-3 sm:p-6 max-w-6xl mx-auto w-full">
 
         {/* LOADING */}
         {loading && (
@@ -610,7 +754,7 @@ export default function Home() {
                   </div>
                   
                   <div className="w-full h-40 border rounded-lg overflow-hidden bg-gray-50">
-                    <div className="scale-[0.35] origin-top-left pointer-events-none">
+                    <div className="scale-[0.25] sm:scale-[0.30] lg:scale-[0.35] flex justify-center origin-top">
                       <MiniPDFViewer file={doc.fileUrl} preview/>
                     </div>
                   </div>

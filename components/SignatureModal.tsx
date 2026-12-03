@@ -77,7 +77,7 @@ export default function SignatureModal({
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
 
-      <div className="bg-white w-[560px] rounded-2xl shadow-xl p-6 flex flex-col gap-4">
+      <div className="bg-white w-[95vw] sm:w-[560px] max-w-[560px] rounded-2xl shadow-xl p-4 sm:p-6 flex flex-col gap-4">
 
         {/* HEADER */}
         <h2 className="text-lg font-semibold text-gray-800">
@@ -131,7 +131,7 @@ export default function SignatureModal({
         </div>
 
         {/* AREA */}
-        <div className="border rounded-xl h-[180px] bg-gray-50 flex items-center justify-center overflow-hidden">
+        <div className="border rounded-xl h-[160px] sm:h-[180px] bg-gray-50 flex items-center justify-center overflow-hidden">
 
           {mode === 'draw' && (
             <SignatureCanvas
@@ -152,7 +152,7 @@ export default function SignatureModal({
                 value={typedName}
                 onChange={(e) => setTypedName(e.target.value)}
                 placeholder="Escribe tu firma"
-                className="w-full text-center text-4xl border-b outline-none bg-transparent text-black"
+                className="w-full text-center text-2xl sm:text-4xl border-b outline-none bg-transparent text-black"
                 style={{
                   fontFamily: '"Dancing Script", cursive',
                 }}
@@ -163,7 +163,7 @@ export default function SignatureModal({
         </div>
 
         {/* FOOTER */}
-        <div className="flex justify-between items-center mt-2">
+        <div className="flex flex-col sm:flex-row justify-between items-center gap-3 mt-2">
 
           <button
             onClick={handleClear}
@@ -173,18 +173,18 @@ export default function SignatureModal({
             Borrar
           </button>
 
-          <div className="flex gap-2">
+          <div className="flex w-full sm:w-auto gap-2">
 
             <button
               onClick={onClose}
-              className="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200"
+              className="flex-1 sm:flex-none px-4 py-2 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200"
             >
               Cancelar
             </button>
 
             <button
               onClick={handleSave}
-              className="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 shadow"
+              className="flex-1 sm:flex-none px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 shadow"
             >
               Guardar
             </button>

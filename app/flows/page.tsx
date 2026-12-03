@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ExternalLink, Copy, Trash2, SearchX} from 'lucide-react'
+import { ArrowLeft, ExternalLink, Copy, Trash2, SearchX, QrCode} from 'lucide-react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import Swal from 'sweetalert2'
+import QRCode from 'qrcode'
 
 type FlowType = {
   id: string
@@ -270,11 +271,56 @@ async function generateLink(
 
 }
 
+async function downloadQr(flow: FlowType) {
+  try {
+    const roomLink = flow.rooms?.[0]?.link
+    
+    if (!roomLink) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Flow sin enlace',
+        text: 'Este flow no tiene una sala asociada.',
+      })
+      return
+    }
+
+    const url = `${window.location.origin}/flow-room/${roomLink}`
+    const dataUrl = await QRCode.toDataURL(url)
+    const a = document.createElement('a')
+
+    a.href = dataUrl
+    a.download = `${flow.name}-qr.png`
+
+    document.body.appendChild(a)
+
+    a.click()
+
+    document.body.removeChild(a)
+
+    Swal.fire({
+      toast: true,
+      position: 'top-end',
+      icon: 'success',
+      title: 'QR descargado',
+      timer: 1500,
+      showConfirmButton: false
+    })
+  } catch (error) {
+    console.error(error)
+
+    Swal.fire({
+      icon: 'error',
+      title: 'Error',
+      text: 'No fue posible generar el QR.'
+    })
+  }
+}
+
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className="min-h-screen bg-gray-100 overflow-x-hidden">
       {/* HEADER */}
       <header className="bg-white border-b shadow-sm px-6 py-4">
-        <div className="max-w-6xl mx-auto flex gap-4 items-center">
+        <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center gap-3">
           <Link href="/" className="text-gray-600 hover:text-black">
             <ArrowLeft size={35} />
           </Link>
@@ -289,9 +335,11 @@ async function generateLink(
               setSearch(e.target.value)
             }
             className="
-              flex-1
+              w-full
+              md:flex-1
               bg-gray-50
               border
+              border-slate-300
               rounded-lg
               px-4
               py-2
@@ -301,12 +349,25 @@ async function generateLink(
               focus:ring-blue-500
             "
           />
-          <Link href="/flows/new" className="bg-blue-600 text-white px-4 py-2 rounded-lg shadow hover:bg-blue-700 transition">
+          <Link href="/flows/new"
+            className="
+            w-full
+            md:w-auto
+            text-center
+            bg-blue-200
+            text-blue-600
+            px-4
+            py-2
+            rounded-lg
+            hover:bg-blue-300
+            transition
+            "
+          >
             + Nuevo Flow
           </Link>
         </div>
       </header>
-      <main className="max-w-6xl mx-auto p-6">
+      <main className="max-w-6xl mx-auto p-3 sm:p-6">
         {flows.length === 0 ? (
 
           <div className="bg-white rounded-xl shadow-md p-8 text-center">
@@ -322,7 +383,7 @@ async function generateLink(
               bg-white
               rounded-xl
               shadow-md
-              p-12
+              p-6 sm:p-12
               text-center
             "
           >
@@ -343,14 +404,14 @@ async function generateLink(
 
         ) : (
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
             {filteredFlows.map((flow) => (
               <div
                 key={flow.id}
-                className="bg-white rounded-xl shadow-md hover:shadow-lg p-4 transition border p-5"
+                className="bg-white rounded-xl shadow-md hover:shadow-lg transition border p-5"
               >
                 <div className="flex items-center justify-between gap-3 mb-4">
-                <h2 className="font-semibold text-lg text-gray-800 truncate flex-1">
+                <h2 className="font-semibold text-lg text-gray-800 break-words">
                   {flow.name}
                 </h2>
                 <span className="shrink-0 px-2 py-1 rounded-full bg-blue-100 text-blue-700 text-xs font-medium">
@@ -358,7 +419,7 @@ async function generateLink(
                   {flow.items.length !== 1 ? 's' : ''}
                 </span>
               </div>
-                <div className="space-y-2 mt-3 max-h-50 overflow-auto">
+                <div className="space-y-2 mt-3 max-h-52 overflow-auto">
                   {flow.items.slice(0, 4).map((item) => (
                     <div
                       key={item.room.id}
@@ -376,7 +437,7 @@ async function generateLink(
                   {/* BOTONES */}
                   <div className="grid grid-cols-4 gap-2">
                     {/* ABRIR */}
-                    <Link href={`${window.location.origin}/flow-room/${flow.rooms[0]?.link}`} 
+                    <Link href={`/flow-room/${flow.rooms[0]?.link}`} 
                       className="flex items-center justify-center h-10 rounded bg-purple-100 text-purple-600 hover:bg-purple-200 transition">
                       <ExternalLink size={16} />
                     </Link>
@@ -387,6 +448,26 @@ async function generateLink(
                       title="Copiar link"
                     >
                       <Copy size={16} />
+                    </button>
+                    {/* QR */}
+                    <button
+                      onClick={() => downloadQr(flow)}
+                      className="
+                      flex
+                      items-center
+                      justify-center
+                      h-10
+                      rounded
+                      bg-green-100
+                      text-green-600
+                      hover:bg-green-200
+                      transition
+                      "
+                      title="Descargar QR"
+                      >
+
+                      <QrCode size={16} />
+
                     </button>
                     {/* ELIMINAR */}
                     <button onClick={() => deleteFlow(flow.id)}

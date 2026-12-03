@@ -227,25 +227,6 @@ export default function RoomPage({
 
 }, [])
 
-  function goBack() {
-
-  const roomOrigin =
-    sessionStorage.getItem(
-      'roomOrigin'
-    )
-
-  if (roomOrigin) {
-
-    router.push(roomOrigin)
-
-    return
-
-  }
-
-  router.push('/')
-
-}
-
   function handleChange(fieldId: string, value: string) {
     setValues((prev) => ({
       ...prev,
