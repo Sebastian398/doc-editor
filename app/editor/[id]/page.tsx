@@ -175,8 +175,8 @@ export default function EditorPage({
     <div className="min-h-screen bg-gray-100 flex flex-col">
 
       {/* HEADER */}
-      <div className="bg-white shadow-sm border-b px-6 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="sticky top-0 z-50 bg-white shadow-sm border-b px-4 py-3 flex gap-3 items-center sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3 min-w-0">
           <Link href="/" className="text-gray-600 hover:text-black">
             <ArrowLeft size={35} />
           </Link>
@@ -187,9 +187,9 @@ export default function EditorPage({
         </div>
 
         <button onClick={() => createRoom(doc.id)} disabled={creatingRoom}
-          className="flex items-center gap-2 bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition shadow"
+          className="sm:w-auto flex items-center gap-2 bg-purple-300 text-purple-500 px-4 py-2 rounded-lg hover:bg-purple-400 transition shadow"
         >
-          <Plus size={16} />
+          
           {
             creatingRoom
             ? 'Creando...'
@@ -199,11 +199,18 @@ export default function EditorPage({
       </div>
 
       {/* CONTENIDO */}
-      <div className="flex flex-1 justify-center p-6">
+      <div className="flex-1 p-2 sm:p-4 md:p-6">
 
         <div
-          id="pdf-container"
-          className="relative bg-white shadow-lg rounded-xl inline-block"
+        id="pdf-container"
+        className="
+        relative
+        bg-white
+        shadow-lg
+        rounded-xl
+        inline-block
+        max-w-full
+        "
         >
           <PDFViewer file={doc.fileUrl} onPagesRendered={setPagesInfo}/>
 

@@ -319,7 +319,7 @@ async function downloadQr(flow: FlowType) {
   return (
     <div className="min-h-screen bg-gray-100 overflow-x-hidden">
       {/* HEADER */}
-      <header className="bg-white border-b shadow-sm px-6 py-4">
+      <header className="sticky top-0 z-50 bg-white border-b shadow-sm px-6 py-4">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center gap-3">
           <Link href="/" className="text-gray-600 hover:text-black">
             <ArrowLeft size={35} />

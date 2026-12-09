@@ -184,13 +184,13 @@ export default function NewFlowPage() {
   return (
     <div className="min-h-screen bg-gray-100">
       {/* HEADER */}
-      <header className="bg-white border-b shadow-sm px-6 py-4">
+      <header className="sticky top-0 z-50 bg-white border-b shadow-sm px-6 py-4">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/flows/" className="text-gray-600 hover:text-black">
               <ArrowLeft size={35} />
             </Link>
-            <h1 className="font-semibold text-gray-800">
+            <h1 className="text-3xl font-semibold text-gray-800">
               Nuevo Flow
             </h1>
           </div>
@@ -198,7 +198,7 @@ export default function NewFlowPage() {
           {/* BOTÓN */}
           <button
             onClick={createFlow}
-            className="flex items-center gap-2 bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition shadow"
+            className="flex items-center gap-2 bg-blue-200 text-blue-600 px-4 py-2 rounded-lg hover:bg-blue-300 transition shadow"
           >
             Crear Flow
           </button>

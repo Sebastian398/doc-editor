@@ -513,7 +513,7 @@ useEffect(() => {
     <div className="min-h-screen bg-gray-100 flex flex-col">
 
       {/* HEADER */}
-      <div className="bg-white shadow-sm border-b px-3 sm:px-6 py-3 flex items-center justify-between gap-2">
+      <div className="sticky top-0 z-50 bg-white shadow-sm border-b px-3 sm:px-6 py-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <button
             onClick={() =>
@@ -555,7 +555,7 @@ useEffect(() => {
       </div>
 
       {/* CONTENIDO */}
-      <div className="flex flex-1 justify-center p-2 sm:p-6 overflow-auto">
+      <div className="flex flex-1 justify-center p-2 sm:p-6 overflow-x-auto overflow-y-auto">
         <div ref={containerRef} className="relative bg-white shadow-lg rounded-lg w-fit">
 
           <PDFViewer

@@ -247,7 +247,7 @@ export default function AdminUsersPage() {
 
       <div className="max-w-6xl mx-auto">
 
-        <div className="flex items-start gap-4 mb-8">
+        <div className="sticky top-0 z-50 flex items-start gap-4 mb-8">
           <Link href="/" 
             className="flex
               items-center
@@ -261,7 +261,7 @@ export default function AdminUsersPage() {
             ">
             <ArrowLeft size={35} />
           </Link>
-          <h1 className="text-4xl font-bold text-black">
+          <h1 className="text-3xl font-bold text-black">
             Administración de Usuarios
           </h1>
         
@@ -378,9 +378,9 @@ export default function AdminUsersPage() {
                       )
                     }
                     className="
-                      bg-green-500
-                      hover:bg-green-400
-                      text-white
+                      bg-green-200
+                      hover:bg-green-300
+                      text-green-600
                       px-4
                       py-2
                       rounded-lg
@@ -398,9 +398,9 @@ export default function AdminUsersPage() {
                       updateRole(user.id, 'USER')
                     }
                     className="
-                      bg-orange-500
-                      hover:bg-orange-400
-                      text-white
+                      bg-orange-200
+                      hover:bg-orange-300
+                      text-orange-600
                       px-4
                       py-2
                       rounded-lg
@@ -421,9 +421,9 @@ export default function AdminUsersPage() {
                       )
                     }
                     className="
-                      bg-red-500
-                      hover:bg-red-400
-                      text-white
+                      bg-red-200
+                      hover:bg-red-300
+                      text-red-600
                       px-4
                       py-2
                       rounded-lg

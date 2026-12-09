@@ -329,7 +329,7 @@ export default function Home() {
     <div className="min-h-screen bg-gray-100 overflow-x-hidden">
 
       {/* HEADER */}
-      <header className="bg-slate-50 border-b border-slate-200">
+      <header className="sticky top-0 z-50 bg-slate-50 border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
           <div className="flex flex-col gap-4">
 
