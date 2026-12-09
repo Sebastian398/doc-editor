@@ -199,30 +199,30 @@ export default function EditorPage({
       </div>
 
       {/* CONTENIDO */}
-      <div className="flex-1 p-2 sm:p-4 md:p-6">
+      <div className="flex-1 p-2 sm:p-4 md:p-6 overflow-auto">
+        <div className="flex justify-center">
+          <div
+            id="pdf-container"
+            className="
+            relative
+            bg-white
+            shadow-lg
+            rounded-xl
+            inline-block
+            max-w-full
+            "
+          >
+            <PDFViewer file={doc.fileUrl} onPagesRendered={setPagesInfo}/>
 
-        <div
-        id="pdf-container"
-        className="
-        relative
-        bg-white
-        shadow-lg
-        rounded-xl
-        inline-block
-        max-w-full
-        "
-        >
-          <PDFViewer file={doc.fileUrl} onPagesRendered={setPagesInfo}/>
-
-          <CanvasEditor
-            documentId={doc.id}
-            tool={tool}
-            mode={mode}
-            pagesInfo={pagesInfo}
-            onReady={(fn) => setSaveFn(() => fn)}
-          />
+            <CanvasEditor
+              documentId={doc.id}
+              tool={tool}
+              mode={mode}
+              pagesInfo={pagesInfo}
+              onReady={(fn) => setSaveFn(() => fn)}
+            />
+          </div>
         </div>
-
       </div>
 
       {/* TOOLBAR */}

@@ -31,7 +31,7 @@ export async function POST(req: Request) {
 
     // validar fields
     if (!fields || !Array.isArray(fields)) {
-      return new Response('Fields inválidos ❌', { status: 400 })
+      return new Response('Fields inválidos', { status: 400 })
     }
 
     // limpiar campos vacíos o inválidos
@@ -73,7 +73,7 @@ export async function POST(req: Request) {
   } catch (error) {
     console.error('ERROR FIELDS:', error)
 
-    return new Response('Error guardando campos ❌', {
+    return new Response('Error guardando campos', {
       status: 500,
     })
   }

@@ -76,6 +76,24 @@ export default function CanvasEditor({
     pagesInfoRef.current = pagesInfo
   }, [pagesInfo])
 
+  const fieldsLoadedRef = useRef(false)
+
+useEffect(() => {
+
+ const canvas = fabricRef.current
+
+ if (!canvas) return
+
+ if (pagesInfo.length === 0) return
+
+ if (fieldsLoadedRef.current) return
+
+ fieldsLoadedRef.current = true
+
+ loadFields(canvas)
+
+}, [pagesInfo])
+
   // VISIBILIDAD
   function updateVisibility() {
     const canvas = fabricRef.current
@@ -138,15 +156,53 @@ export default function CanvasEditor({
     const data: { fields: FieldFromDB[] } = await res.json()
 
     data.fields.forEach((f) => {
-      const rect = createRect(
-        f.x,
-        f.y,
-        f.width,
-        f.height,
-        f.type || 'text'
-      )
-      canvas.add(rect)
-    })
+
+ const pageInfo = pagesInfoRef.current.find(
+  p => p.pageNumber === (f.page || 1)
+ )
+
+ if (!pageInfo) return
+
+ const canvasWidth = canvas.getWidth()
+
+ let accumulatedTop = 0
+
+ for (const page of pagesInfoRef.current) {
+  if (page.pageNumber < (f.page || 1)) {
+   accumulatedTop += page.renderHeight
+  }
+ }
+
+ const x =
+  (f.xRatio ?? 0) *
+  canvasWidth
+
+ const y =
+  accumulatedTop +
+  (
+   (f.yRatio ?? 0) *
+   pageInfo.renderHeight
+  )
+
+ const width =
+  (f.widthRatio ?? 0) *
+  canvasWidth
+
+ const height =
+  (f.heightRatio ?? 0) *
+  pageInfo.renderHeight
+
+ const rect = createRect(
+  x,
+  y,
+  width,
+  height,
+  f.type || 'text'
+ )
+
+ canvas.add(rect)
+
+})
 
     updateVisibility()
   }
@@ -271,7 +327,7 @@ export default function CanvasEditor({
     canvas.allowTouchScrolling = true
     fabricRef.current = canvas
 
-    loadFields(canvas)
+    
 
     canvas.on('object:modified', () => {
         saveFields()
