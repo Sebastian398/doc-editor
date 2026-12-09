@@ -572,6 +572,9 @@ useEffect(() => {
                 p.pageNumber ===
                 (f.page ?? 1)
             )
+            if (!pageInfo) {
+              return null
+            }
 
           const renderWidth =
             pageInfo?.renderWidth ??
@@ -599,25 +602,23 @@ useEffect(() => {
                   position: 'absolute',
 
                   top:
-                    f.yRatio != null
-                      ? pageOffsetTop +
-                            (f.yRatio * renderHeight)
-                          : f.y,
+ pageOffsetTop +
+ (
+  (f.yRatio ?? 0) *
+  renderHeight
+ ),
 
                   left:
-                    f.xRatio != null
-                      ? f.xRatio * renderWidth
-                      : f.x,
+ (f.xRatio ?? 0) *
+ renderWidth,
 
                   width:
-                    f.widthRatio != null
-                      ? f.widthRatio * renderWidth
-                      : f.width,
+ (f.widthRatio ?? 0) *
+ renderWidth,
 
                   height:
-                    f.heightRatio != null
-                      ? f.heightRatio * renderHeight
-                      : f.height,
+ (f.heightRatio ?? 0) *
+ renderHeight,
 
                   zIndex: 10,
                 }}

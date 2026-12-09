@@ -163,7 +163,8 @@ useEffect(() => {
 
  if (!pageInfo) return
 
- const canvasWidth = canvas.getWidth()
+ const renderWidth =
+ pageInfo.renderWidth
 
  let accumulatedTop = 0
 
@@ -175,7 +176,7 @@ useEffect(() => {
 
  const x =
   (f.xRatio ?? 0) *
-  canvasWidth
+  renderWidth
 
  const y =
   accumulatedTop +
@@ -186,7 +187,7 @@ useEffect(() => {
 
  const width =
   (f.widthRatio ?? 0) *
-  canvasWidth
+  renderWidth
 
  const height =
   (f.heightRatio ?? 0) *
@@ -225,9 +226,9 @@ useEffect(() => {
   let currentPageInfo:
     (typeof pagesInfo)[number]
     | undefined
-
-  let currentPageRenderHeight =
-    canvasHeight
+  
+  let currentPageRenderWidth = canvasWidth
+  let currentPageRenderHeight = canvasHeight
 
   let accumulatedTop = 0
 
@@ -243,18 +244,17 @@ useEffect(() => {
       bounds.top >= pageTop &&
       bounds.top < pageBottom
     ) {
-      pageNumber =
-        page.pageNumber
+      pageNumber = page.pageNumber
 
       localY =
         bounds.top -
         pageTop
 
-      currentPageInfo =
-        page
+      currentPageInfo = page
 
-      currentPageRenderHeight =
-        page.renderHeight
+      currentPageRenderWidth = page.renderWidth
+
+      currentPageRenderHeight = page.renderHeight
 
       break
     }
@@ -272,7 +272,7 @@ useEffect(() => {
 
     xRatio:
       bounds.left /
-      canvasWidth,
+      currentPageRenderWidth,
 
     yRatio:
       localY /
@@ -280,7 +280,7 @@ useEffect(() => {
 
     widthRatio:
       bounds.width /
-      canvasWidth,
+      currentPageRenderWidth,
 
     heightRatio:
       bounds.height /
@@ -411,7 +411,7 @@ useEffect(() => {
 
   return (
     <div className="absolute top-0 left-0 w-full h-full z-20 pointer-events-none">
-      <canvas ref={canvasRef} className="pointer-events-auto" />
+      <canvas ref={canvasRef} className="pointer-events-auto md:pointer-events-auto" />
     </div>
   )
 }

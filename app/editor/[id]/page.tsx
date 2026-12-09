@@ -40,6 +40,8 @@ export default function EditorPage({
       renderHeight: number
     }[]
   >([])
+  const [isMobile, setIsMobile] = useState(false)
+
   useEffect(() => {
     async function loadDoc() {
       const { id } = await params
@@ -58,6 +60,29 @@ export default function EditorPage({
 
     loadDoc()
   }, [params])
+
+  useEffect(() => {
+
+ const checkMobile = () => {
+  setIsMobile(
+   window.innerWidth < 768
+  )
+ }
+
+ checkMobile()
+
+ window.addEventListener(
+  'resize',
+  checkMobile
+ )
+
+ return () =>
+  window.removeEventListener(
+   'resize',
+   checkMobile
+  )
+
+}, [])
 
   async function createRoom(docId: string) {
 
@@ -197,7 +222,25 @@ export default function EditorPage({
           }
         </button>
       </div>
+      {isMobile && (
+        <div
+          className="
+          mx-4
+          mt-3
+          p-3
+          rounded-lg
+          border
+          border-amber-300
+          bg-amber-50
+          text-amber-800
+          text-sm
+          "
+        >
+          Puedes visualizar documentos desde el teléfono, sin embargo, la creación y modificación de campos se recomienda realizarse desde un computador para evitar desajustes en el diseño.
 
+        </div>
+
+      )}
       {/* CONTENIDO */}
       <div className="flex-1 p-2 sm:p-4 md:p-6 overflow-auto">
         <div className="flex justify-center">
