@@ -188,7 +188,7 @@ export default function NewFlowPage() {
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/flows/" className="text-gray-600 hover:text-black">
-              <ArrowLeft size={35} />
+              <ArrowLeft size={32} />
             </Link>
             <h1 className="text-3xl font-semibold text-gray-800">
               Nuevo Flow

@@ -203,7 +203,7 @@ export default function EditorPage({
       <div className="sticky top-0 z-50 bg-white shadow-sm border-b px-4 py-3 flex gap-3 items-center sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3 min-w-0">
           <Link href="/" className="text-gray-600 hover:text-black">
-            <ArrowLeft size={35} />
+            <ArrowLeft size={32} />
           </Link>
 
           <h1 className="font-semibold text-gray-800">

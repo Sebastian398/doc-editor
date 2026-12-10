@@ -196,7 +196,7 @@ export default function FlowRoomPage() {
                         hover:text-gray-900
                         transition"
                         >
-                            <ArrowLeft size={35} />
+                            <ArrowLeft size={32} />
                         </Link>
 
                         )}

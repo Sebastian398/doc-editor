@@ -34,33 +34,26 @@ export async function GET(
 
   return Response.json({
 
-    roomId:
-      certificate.roomId,
+    roomId: certificate.roomId,
 
-    documentName:
-      certificate.room.document.name,
+    documentName: certificate.room.document.name,
 
-    documentHash:
-      certificate.documentHash,
+    documentHash: certificate.documentHash,
 
-    responseHash:
-      certificate.responseHash,
+    responseHash: certificate.responseHash,
 
-    signedAt:
-      certificate.signedAt,
+    signedAt: certificate.signedAt,
 
-    ipAddress:
-      certificate.ipAddress,
+    ipAddress: certificate.ipAddress,
 
-    userAgent:
-      certificate.userAgent,
+    userAgent: certificate.userAgent,
 
-    signerName:
-      certificate.signerName,
+    signerName: certificate.signerName,
 
-    signerEmail:
-      certificate.signerEmail,
+    signerEmail: certificate.signerEmail,
 
-    valid: true,
+    valid:
+    !!certificate.documentHash &&
+    !!certificate.responseHash,
   })
 }

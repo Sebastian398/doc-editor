@@ -259,7 +259,7 @@ export default function AdminUsersPage() {
               text-gray-600
               hover:text-black
             ">
-            <ArrowLeft size={35} />
+            <ArrowLeft size={32} />
           </Link>
           <h1 className="text-3xl font-bold text-black">
             Administración de Usuarios

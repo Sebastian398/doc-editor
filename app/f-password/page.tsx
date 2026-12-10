@@ -71,7 +71,7 @@ export default function ForgotPasswordPage() {
                     transition
                     "
                     >
-                    <ArrowLeft size={30} />
+                    <ArrowLeft size={31} />
                     </button>
                     <h1 className="text-2xl font-bold text-gray-800">
                     ¿Olvidaste tu contraseña?

@@ -524,7 +524,7 @@ useEffect(() => {
               hover:text-black
             "
           >
-            <ArrowLeft size={35} />
+            <ArrowLeft size={32} />
           </button>
 
           <h1 className="font-semibold text-gray-800">

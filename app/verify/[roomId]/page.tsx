@@ -19,6 +19,7 @@ type VerificationData = {
   documentName: string
   signedAt: string
   documentHash: string
+  responseHash: string
   signatures: Signature[]
 }
 
@@ -63,6 +64,7 @@ export default function VerifyPage({
           certificateId: '',
           documentName: '',
           signedAt: '',
+          responseHash:'',
           documentHash: '',
           signatures: [],
         })
@@ -172,38 +174,59 @@ export default function VerifyPage({
               bg-gray-100
               text-gray-600
               hover:text-gray-900">
-            <ArrowLeft size={35}/>
+            <ArrowLeft size={32}/>
           </Link>
           <h1 className="text-4xl font-bold mb-4 text-black">
                 Verificación de documento
           </h1>
         </div>
-
         <div className="mb-6 flex items-center gap-3">
-
-          <div className="
+          <div
+            className={`
             inline-flex
             items-center
             gap-2
-            bg-green-100
-            text-green-700
             px-4
             py-2
             rounded-lg
             font-semibold
-          ">
-            VERIFICADO DIGITALMENTE
+            ${
+              data.valid
+              ? 'bg-green-100 text-green-700'
+              : 'bg-red-100 text-red-700'
+            }
+            `}
+            >
+            {data.valid
+              ? 'VERIFICADO DIGITALMENTE'
+              : 'DOCUMENTO NO VÁLIDO'}
           </div>
-
         </div>
-
         <div className="space-y-3 text-gray-800">
 
           <p>
             <strong>Documento:</strong>{' '}
             {data.documentName}
           </p>
+          <p>
+            <strong>
+              Hash de Respuestas:
+            </strong>
+            </p>
 
+            <code
+            className="
+            block
+            bg-gray-100
+            p-3
+            rounded
+            break-all
+            text-xs
+            overflow-x-auto
+            "
+            >
+            {data.responseHash}
+            </code>
           <p>
             <strong>ID del Certificado :</strong>{' '}
             {data.certificateId}

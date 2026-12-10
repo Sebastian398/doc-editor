@@ -1,27 +1,18 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import QRCode from 'react-qr-code'
 
 type CertificateType = {
-
   roomId: string
-
   documentName: string
-
   documentHash: string
-
   responseHash: string
-
   signedAt: string
-
   ipAddress: string
-
   userAgent: string
-
   signerName?: string
-
   signerEmail?: string
-
   valid: boolean
 }
 
@@ -33,51 +24,27 @@ export default function CertificatePage({
   }>
 }) {
 
-  const [certificate,
-    setCertificate] =
-      useState<CertificateType | null>(null)
-
-  const [loading,
-    setLoading] =
-      useState(true)
+  const [certificate, setCertificate] = useState<CertificateType | null>(null)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-
     async function load() {
-
       try {
 
-        const resolved =
-          await params
-
-        const res =
-          await fetch(
-            `/api/certificate/${resolved.roomId}`
-          )
-
+        const resolved = await params
+        const res = await fetch(`/api/certificate/${resolved.roomId}`)
         if (!res.ok) {
           throw new Error()
         }
-
-        const data =
-          await res.json()
-
+        const data = await res.json()
         setCertificate(data)
-
       } catch {
-
         setCertificate(null)
-
       } finally {
-
         setLoading(false)
-
       }
-
     }
-
     load()
-
   }, [params])
 
   if (loading) {
@@ -86,7 +53,6 @@ export default function CertificatePage({
         <p className="text-gray-600 mb-3 font-medium">
           Cargando certificado...
         </p>
-
         <div className="flex gap-2">
           {[0, 1, 2].map((i) => (
             <span
@@ -99,7 +65,6 @@ export default function CertificatePage({
             />
           ))}
         </div>
-
         <style jsx>{`
           @keyframes loadingDots {
             0%,
@@ -108,7 +73,6 @@ export default function CertificatePage({
               transform: scale(0.6);
               opacity: 0.4;
             }
-
             40% {
               transform: scale(1.2);
               opacity: 1;
@@ -118,13 +82,9 @@ export default function CertificatePage({
       </div>
     )
   }
-
   if (!certificate) {
-
     return (
-
       <div className="min-h-screen bg-gray-100 flex items-center justify-center">
-
         <div
           className="
             bg-white
@@ -136,84 +96,56 @@ export default function CertificatePage({
             max-w-lg
           "
         >
-
           <div className="text-6xl mb-4">
             ❌
           </div>
-
           <h2 className="text-2xl font-bold text-gray-800 mb-2">
             Certificado no encontrado
           </h2>
-
           <p className="text-gray-500">
             No fue posible localizar el certificado solicitado.
           </p>
-
         </div>
-
       </div>
-
     )
-
   }
 
   function getBrowserName(userAgent: string) {
-
     if (!userAgent) {return 'No disponible'}
-
     if (userAgent.includes('Edg/')) {
 
       const version = userAgent.match(/Edg\/(\d+)/)
 
       return `Microsoft Edge ${version?.[1] || ''}`
 
-    }
-
-    if (
+    } if(
       userAgent.includes('Chrome/') &&
       !userAgent.includes('Edg/')
     ) {
-
       const version = userAgent.match(/Chrome\/(\d+)/)
 
       return `Google Chrome ${version?.[1] || ''}`
-
     }
-
     if (userAgent.includes('Firefox/')) {
-
       const version = userAgent.match(/Firefox\/(\d+)/)
-
       return `Mozilla Firefox ${version?.[1] || ''}`
-
     }
-
     if (
       userAgent.includes('Safari/') &&
       !userAgent.includes('Chrome/')
     ) {
-
       return 'Safari'
-
     }
-
     return 'Navegador no identificado'
-
   }
 
   return (
-
     <div className="min-h-screen bg-gray-100 p-8 text-gray-800">
-
       <div className="max-w-4xl mx-auto bg-white rounded-xl shadow p-8">
-
         <h1 className="text-4xl font-bold text-center mb-8">
-
           Certificado de completado
-
         </h1>
         <div className="flex gap-4 mb-8">
-
           <a
             href={`/api/certificate-pdf/${certificate.roomId}`} 
             className="
@@ -227,7 +159,6 @@ export default function CertificatePage({
             transition">
             Descargar PDF
           </a>
-
           <a
             href={`/verify/${certificate.roomId}
             `}className="
@@ -242,16 +173,12 @@ export default function CertificatePage({
           >
             Verificar Certificado
           </a>
-
         </div>
-
         <div className="space-y-6">
-
           <div>
             <h2 className="font-bold">
               Documento
             </h2>
-
             <p>
               {certificate.documentName}
             </p>
@@ -260,88 +187,85 @@ export default function CertificatePage({
           {certificate.signerName && (
 
             <div>
-
               <h2 className="font-bold">
                 Firmante
               </h2>
-
               <p>
                 {certificate.signerName}
               </p>
-
             </div>
-
           )}
 
           {certificate.signerEmail && (
 
             <div>
-
               <h2 className="font-bold">
                 Correo
               </h2>
-
               <p>
                 {certificate.signerEmail}
               </p>
-
             </div>
-
           )}
-
           <div>
             <h2 className="font-bold">
               ID de sala
             </h2>
-
             <p>
               {certificate.roomId}
             </p>
           </div>
-
           <div>
             <h2 className="font-bold">
               Firmado
             </h2>
-
             <p>
               {
                 new Date(certificate.signedAt).toLocaleString()
               }
             </p>
           </div>
-
           <div>
             <h2 className="font-bold">
               Dirección IP
             </h2>
-
             <p>
               {certificate.ipAddress}
             </p>
           </div>
-
           <div>
             <h2 className="font-bold">
               Estado
             </h2>
-
-            <span className="
-              bg-green-100
-              text-green-700
-              px-3
-              py-1
-              rounded-full
-            ">
-              VALIDO
-            </span>
+            {
+              certificate.valid
+              ? (
+                <span className="
+                bg-green-100
+                text-green-700
+                px-3
+                py-1
+                rounded-full
+                ">
+                  VÁLIDO
+                </span>
+              ): (
+                <span className="
+                bg-red-100
+                text-red-700
+                px-3
+                py-1
+                rounded-full
+                ">
+                  INVÁLIDO
+                </span>
+              )
+            }
           </div>
-
           <div>
             <h2 className="font-bold mb-2">
               Hash del documento
             </h2>
-
             <code className="
               break-all
               text-sm
@@ -354,12 +278,10 @@ export default function CertificatePage({
               {certificate.documentHash}
             </code>
           </div>
-
           <div>
             <h2 className="font-bold mb-2">
               Hash de respuesta
             </h2>
-
             <code className="
               break-all
               text-sm
@@ -371,12 +293,10 @@ export default function CertificatePage({
               {certificate.responseHash}
             </code>
           </div>
-
           <div>
             <h2 className="font-bold mb-2">
               Agente de usuario
             </h2>
-
             <div
               className="
                 inline-flex
@@ -390,13 +310,20 @@ export default function CertificatePage({
             >
               {getBrowserName(certificate.userAgent)}
             </div>
-
+            <div className="my-8">
+              <h2 className="font-semibold mb-3">
+                QR de Validación
+              </h2>
+              <div className="bg-white p-4 inline-block border rounded">
+                <QRCode
+                  value={window.location.href}
+                  size={180}
+                />
+              </div>
+            </div>
           </div>
-
         </div>
-
       </div>
-
     </div>
   )
 }
