@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db'
+import { UAParser } from 'ua-parser-js'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 
 export async function GET(
@@ -62,12 +63,16 @@ const draw = (
   y -= size + 8
 }
 
-const browser =
-  certificate.userAgent?.includes('Edg')
-    ? 'Microsoft Edge'
-    : certificate.userAgent?.includes('Chrome')
-    ? 'Google Chrome'
-    : 'Navegador desconocido'
+const parser =
+ new UAParser(
+  certificate.userAgent ?? ''
+ )
+
+const browser = parser.getBrowser()
+
+const os = parser.getOS()
+
+const device = parser.getDevice()
 
 /* ===================================
    HEADER
@@ -179,7 +184,11 @@ draw(
 )
 
 draw(
-  `Navegador: ${browser}`
+ `Navegador: ${
+  browser.name ?? 'No disponible'
+ } ${
+  browser.version ?? ''
+ }`
 )
 
 y -= 10

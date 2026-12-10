@@ -1,9 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { UAParser } from 'ua-parser-js'
 import QRCode from 'react-qr-code'
 
 type CertificateType = {
+  certificateId: string
   roomId: string
   documentName: string
   documentHash: string
@@ -110,34 +112,10 @@ export default function CertificatePage({
     )
   }
 
-  function getBrowserName(userAgent: string) {
-    if (!userAgent) {return 'No disponible'}
-    if (userAgent.includes('Edg/')) {
-
-      const version = userAgent.match(/Edg\/(\d+)/)
-
-      return `Microsoft Edge ${version?.[1] || ''}`
-
-    } if(
-      userAgent.includes('Chrome/') &&
-      !userAgent.includes('Edg/')
-    ) {
-      const version = userAgent.match(/Chrome\/(\d+)/)
-
-      return `Google Chrome ${version?.[1] || ''}`
-    }
-    if (userAgent.includes('Firefox/')) {
-      const version = userAgent.match(/Firefox\/(\d+)/)
-      return `Mozilla Firefox ${version?.[1] || ''}`
-    }
-    if (
-      userAgent.includes('Safari/') &&
-      !userAgent.includes('Chrome/')
-    ) {
-      return 'Safari'
-    }
-    return 'Navegador no identificado'
-  }
+  const parser = new UAParser(certificate.userAgent)
+  const browser = parser.getBrowser()
+  const device = parser.getDevice()
+  const os = parser.getOS()
 
   return (
     <div className="min-h-screen bg-gray-100 p-8 text-gray-800">
@@ -149,9 +127,9 @@ export default function CertificatePage({
           <a
             href={`/api/certificate-pdf/${certificate.roomId}`} 
             className="
-            bg-blue-400 
-            hover:bg-blue-500 
-            text-white 
+            bg-blue-200 
+            hover:bg-blue-300 
+            text-blue-600 
             font-medium 
             px-4  
             py-3 
@@ -162,9 +140,9 @@ export default function CertificatePage({
           <a
             href={`/verify/${certificate.roomId}
             `}className="
-              bg-green-400
-              hover:bg-green-500
-              text-white
+              bg-green-200
+              hover:bg-green-300
+              text-green-700
               font-medium
               px-4
               py-3
@@ -209,6 +187,14 @@ export default function CertificatePage({
           )}
           <div>
             <h2 className="font-bold">
+              ID de certificado
+            </h2>
+            <p>
+              {certificate.certificateId}
+            </p>
+          </div>
+          <div>
+            <h2 className="font-bold">
               ID de sala
             </h2>
             <p>
@@ -241,7 +227,7 @@ export default function CertificatePage({
               certificate.valid
               ? (
                 <span className="
-                bg-green-100
+                bg-green-200
                 text-green-700
                 px-3
                 py-1
@@ -251,7 +237,7 @@ export default function CertificatePage({
                 </span>
               ): (
                 <span className="
-                bg-red-100
+                bg-red-200
                 text-red-700
                 px-3
                 py-1
@@ -277,6 +263,21 @@ export default function CertificatePage({
             ">
               {certificate.documentHash}
             </code>
+            <button
+            onClick={() =>
+              navigator.clipboard.writeText(
+              certificate.documentHash
+              )
+            }
+            className="
+            text-sm
+            text-blue-600
+            hover:underline
+            mt-2
+            "
+            >
+            Copiar hash
+            </button>
           </div>
           <div>
             <h2 className="font-bold mb-2">
@@ -292,15 +293,29 @@ export default function CertificatePage({
             ">
               {certificate.responseHash}
             </code>
+            <button
+            onClick={() =>
+              navigator.clipboard.writeText(
+              certificate.responseHash
+              )
+            }
+            className="
+            text-sm
+            text-blue-600
+            hover:underline
+            mt-2
+            "
+            >
+            Copiar hash
+            </button>
           </div>
           <div>
             <h2 className="font-bold mb-2">
-              Agente de usuario
+              Información del dispositivo
             </h2>
             <div
               className="
                 inline-flex
-                bg-gray-100
                 px-3
                 py-2
                 rounded-lg
@@ -308,7 +323,31 @@ export default function CertificatePage({
                 font-medium
               "
             >
-              {getBrowserName(certificate.userAgent)}
+              Navegador: {browser.name} {' '} {browser.version}
+            </div>
+            <div>
+              <div className="
+                inline-flex
+                px-3
+                py-2
+                rounded-lg
+                text-sm
+                font-medium
+              ">
+              Sistema: {os.name} {' '} {os.version}
+              </div>
+            </div>
+            <div>
+              <div className="
+                inline-flex
+                px-3
+                py-2
+                rounded-lg
+                text-sm
+                font-medium
+              ">
+              Dispositivo: {device.type || 'Desktop'}
+              </div>
             </div>
             <div className="my-8">
               <h2 className="font-semibold mb-3">
@@ -316,7 +355,7 @@ export default function CertificatePage({
               </h2>
               <div className="bg-white p-4 inline-block border rounded">
                 <QRCode
-                  value={window.location.href}
+                  value={`${window.location.origin}/verify/${certificate.roomId}`}
                   size={180}
                 />
               </div>

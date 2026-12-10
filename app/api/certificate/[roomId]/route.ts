@@ -34,6 +34,8 @@ export async function GET(
 
   return Response.json({
 
+    certificateId: certificate.id,
+    
     roomId: certificate.roomId,
 
     documentName: certificate.room.document.name,

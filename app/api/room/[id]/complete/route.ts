@@ -26,7 +26,13 @@ export async function POST(
   const headersList = await headers()
   const userAgent = headersList.get('user-agent')
   const forwardedFor = headersList.get('x-forwarded-for')
-  const ipAddress = forwardedFor ?? 'unknown'
+  const realIp =
+  forwardedFor
+    ? forwardedFor
+      .split(',')[0]
+      .trim()
+    : headersList.get('x-real-ip')
+      ?? 'unknown'
   const signerToken = generateSignerToken()
   const signerName = session.user.name ?? null
   const signerEmail = session.user.email ?? null
@@ -71,7 +77,7 @@ export async function POST(
           signerEmail,
           documentHash: room.documentHash,
           responseHash: room.responseHash,
-          ipAddress,
+          ipAddress: realIp,
           userAgent,
           signedAt: updatedRoom.signedAt!,
         },
@@ -83,7 +89,7 @@ export async function POST(
           signerEmail,
           documentHash: room.documentHash,
           responseHash: room.responseHash,
-          ipAddress,
+          ipAddress: realIp,
           userAgent,
           signedAt:updatedRoom.signedAt!,
         },
@@ -94,7 +100,7 @@ export async function POST(
         signerToken,
         signerName,
         signerEmail,
-        ipAddress,
+        ipAddress: realIp,
         userAgent,
         signedAt: updatedRoom.signedAt!,
       },
