@@ -135,7 +135,6 @@ export default function LoginPage() {
             text-gray-600
           "
         />
-
         
         <button
           disabled={loading}
@@ -156,6 +155,25 @@ export default function LoginPage() {
             : 'Ingresar'
           }
         </button>
+        <div className="mb-6 text-center">
+
+        <button
+          type="button"
+          onClick={() =>
+          router.push(
+            '/f-password'
+          )
+          }
+          className="
+          text-sm
+          text-blue-600
+          hover:underline
+          "
+        >
+          ¿Olvidaste tu contraseña?
+        </button>
+
+        </div>
         <div className="mt-6 text-center">
 
   <span className="text-sm text-gray-500">

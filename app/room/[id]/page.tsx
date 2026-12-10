@@ -576,25 +576,22 @@ useEffect(() => {
               return null
             }
 
-          const renderWidth =
-            pageInfo?.renderWidth ??
-            containerSize.width
+            const renderWidth =
+            pageInfo.renderWidth
 
-          const renderHeight =
-            pageInfo?.renderHeight ??
-            containerSize.height
-          const pageOffsetTop =
-            pagesInfo
-              .filter(
-                p =>
-                  p.pageNumber <
-                  (f.page ?? 1)
-              )
-              .reduce(
-                (total, p) =>
-                  total + p.renderHeight,
-                0
-              )
+            const renderHeight =
+            pageInfo.renderHeight
+            const pageOffsetTop =
+            pagesInfo.filter(
+              p =>
+                p.pageNumber <
+                (f.page ?? 1)
+            )
+            .reduce(
+              (total, p) =>
+                total + p.renderHeight,
+              0
+            )
           return (
               <div
                 key={f.id}
@@ -602,23 +599,23 @@ useEffect(() => {
                   position: 'absolute',
 
                   top:
- pageOffsetTop +
- (
-  (f.yRatio ?? 0) *
-  renderHeight
- ),
+                  pageOffsetTop +
+                  (
+                    (f.yRatio ?? 0) *
+                    renderHeight
+                  ),
 
                   left:
- (f.xRatio ?? 0) *
- renderWidth,
+                  (f.xRatio ?? 0) *
+                  renderWidth,
 
                   width:
- (f.widthRatio ?? 0) *
- renderWidth,
+                  (f.widthRatio ?? 0) *
+                  renderWidth,
 
                   height:
- (f.heightRatio ?? 0) *
- renderHeight,
+                  (f.heightRatio ?? 0) *
+                  renderHeight,
 
                   zIndex: 10,
                 }}

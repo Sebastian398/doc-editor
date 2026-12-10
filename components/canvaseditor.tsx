@@ -279,12 +279,12 @@ useEffect(() => {
       currentPageRenderHeight,
 
     widthRatio:
-      bounds.width /
-      currentPageRenderWidth,
+    (o.width! * o.scaleX!) /
+    currentPageRenderWidth,
 
     heightRatio:
-      bounds.height /
-      currentPageRenderHeight,
+    (o.height! * o.scaleY!) /
+    currentPageRenderHeight,
 
     page: pageNumber,
 

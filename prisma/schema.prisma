@@ -111,6 +111,9 @@ model User {
   documents      Document[]
   flows          Flow[]
   responses      Response[]
+  resetToken String?
+  resetExpires DateTime?
+  @@index([resetToken])
 }
 
 enum UserRole {

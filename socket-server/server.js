@@ -46,11 +46,6 @@ io.on('connection', (socket) => {
     'field-updated',
     (data) => {
 
-      console.log(
-        'FIELD UPDATED',
-        data
-      )
-
       socket.to(data.roomId).emit(
         'field-updated',
         data
