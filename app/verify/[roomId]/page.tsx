@@ -6,7 +6,6 @@ import Link from 'next/link'
 
 type Signature = {
   id: string
-  signerToken: string | null
   signerName: string | null
   signerEmail: string | null
   ipAddress: string | null
@@ -21,6 +20,9 @@ type VerificationData = {
   documentHash: string
   responseHash: string
   signatures: Signature[]
+  documentHashMatch: boolean
+  responseHashMatch: boolean
+  roomCompleted: boolean
 }
 
 export default function VerifyPage({
@@ -32,9 +34,8 @@ export default function VerifyPage({
 }) {
 
   const [data, setData] = useState<VerificationData | null>(null)
-
   const [loading, setLoading] = useState(true)
-
+  const [error, setError] = useState('')
   const [roomId, setRoomId] = useState('')
   
   useEffect(() => {
@@ -43,38 +44,53 @@ export default function VerifyPage({
 
       try {
 
+        setError('')
+
         const resolved = await params
 
         setRoomId(resolved.roomId)
 
         const response = await fetch(
-            `/api/verify/${resolved.roomId}`
+          `/api/verify/${resolved.roomId}`,
+          {
+            cache: 'no-store',
+          }
+        )
+
+        if (!response.ok) {
+
+          if (response.status === 404) {
+            throw new Error('El certificado solicitado no existe.')
+          }
+
+          throw new Error(
+            'No fue posible completar la verificación.'
           )
 
-        if (!response.ok) {throw new Error()}
+        }
 
         const result = await response.json()
 
         setData(result)
 
-      } catch {
+      } catch (error) {
 
-        setData({
-          valid: false,
-          certificateId: '',
-          documentName: '',
-          signedAt: '',
-          responseHash:'',
-          documentHash: '',
-          signatures: [],
-        })
+        console.error(
+          'ERROR VERIFICANDO CERTIFICADO:',
+          error
+        )
+
+        setError(
+          error instanceof Error
+            ? error.message
+            : 'No fue posible verificar el certificado.'
+        )
+
+        setData(null)
 
       } finally {
-
         setLoading(false)
-
       }
-
     }
 
     load()
@@ -120,7 +136,7 @@ export default function VerifyPage({
     )
   }
 
-  if (!data?.valid) {
+  if (!data || !data.certificateId) {
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center">
 
@@ -141,12 +157,15 @@ export default function VerifyPage({
           </div>
 
           <h2 className="text-2xl font-bold text-gray-800 mb-2">
-            Certificado no encontrado
+            {error
+              ? 'No fue posible verificar el certificado'
+              : 'Certificado no encontrado'
+            }
           </h2>
 
           <p className="text-gray-500">
-            El certificado solicitado no existe
-            o ya no está disponible.
+            {error ||
+              'El certificado solicitado no existe o ya no está disponible.'}
           </p>
 
         </div>
@@ -156,11 +175,11 @@ export default function VerifyPage({
   }
 
   return (
-    <div className="min-h-screen bg-gray-100 p-8">
+    <div className="min-h-screen bg-gray-100 p-3 sm:p-6 lg:p-8">
 
-      <div className="max-w-5xl mx-auto bg-white rounded-xl shadow p-8">
+      <div className="max-w-5xl mx-auto bg-white rounded-xl shadow p-4 sm:p-8">
 
-        <div className="flex items-start gap-4 mb-4">
+        <div className="flex items-center gap-3 mb-6 min-w-0">
 
           <Link
             href={`/certificate/${roomId}`}
@@ -176,9 +195,18 @@ export default function VerifyPage({
               hover:text-gray-900">
             <ArrowLeft size={32}/>
           </Link>
-          <h1 className="text-4xl font-bold mb-4 text-black">
-                Verificación de documento
-          </h1>
+          <h1
+          className="
+            text-xl
+            sm:text-3xl
+            lg:text-4xl
+            font-bold
+            text-black
+            leading-tight
+          "
+        >
+          Verificación de documento
+        </h1>
         </div>
         <div className="mb-6 flex items-center gap-3">
           <div
@@ -198,21 +226,108 @@ export default function VerifyPage({
             `}
             >
             {data.valid
-              ? 'VERIFICADO DIGITALMENTE'
-              : 'DOCUMENTO NO VÁLIDO'}
+              ? 'INTEGRIDAD VERIFICADA'
+              : 'INTEGRIDAD NO CONFIRMADA'}
           </div>
         </div>
         <div className="space-y-3 text-gray-800">
+          {/* RESULTADOS DE VERIFICACIÓN */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
 
+            {/* INTEGRIDAD DEL DOCUMENTO */}
+            <div className="border border-gray-200 rounded-xl p-5 bg-gray-50">
+
+              <h3 className="font-semibold text-gray-800 mb-3">
+                Integridad del documento
+              </h3>
+
+              <span
+                className={`
+                  inline-flex
+                  px-3
+                  py-2
+                  rounded-lg
+                  text-sm
+                  font-medium
+                  ${
+                    data.documentHashMatch
+                      ? 'bg-green-100 text-green-700'
+                      : 'bg-red-100 text-red-700'
+                  }
+                `}
+              >
+                {data.documentHashMatch
+                  ? '✓ Documento válido'
+                  : '✕ Integridad no confirmada'}
+              </span>
+
+              <p className="text-xs text-gray-500 mt-3">
+                Comparación SHA-256 del documento original.
+              </p>
+
+            </div>
+
+            {/* INTEGRIDAD DE RESPUESTAS */}
+
+            <div className="border border-gray-200 rounded-xl p-5 bg-gray-50">
+
+              <h3 className="font-semibold text-gray-800 mb-3">
+                Integridad de las respuestas
+              </h3>
+
+              <span
+                className={`
+                  inline-flex
+                  px-3
+                  py-2
+                  rounded-lg
+                  text-sm
+                  font-medium
+                  ${
+                    data.responseHashMatch
+                      ? 'bg-green-100 text-green-700'
+                      : 'bg-red-100 text-red-700'
+                  }
+                `}
+              >
+                {data.responseHashMatch
+                  ? '✓ Respuestas válidas'
+                  : '✕ Integridad no confirmada'}
+              </span>
+
+              <p className="text-xs text-gray-500 mt-3">
+                Comparación SHA-256 de las respuestas registradas.
+              </p>
+
+            </div>
+
+          </div>
           <p>
             <strong>Documento:</strong>{' '}
             {data.documentName}
           </p>
+
+          <p>
+            <strong>Hash del Documento :</strong>
+          </p>
+
+          <code className="
+            block
+            bg-gray-100
+            p-3
+            rounded
+            break-all
+            text-xs
+            overflow-x-auto
+          ">
+            {data.documentHash}
+          </code>
+                    
           <p>
             <strong>
               Hash de Respuestas:
             </strong>
-            </p>
+          </p>
 
             <code
             className="
@@ -234,27 +349,23 @@ export default function VerifyPage({
 
           <p>
             <strong>Firmado a la(s):</strong>{' '}
-            {new Date(
-              data.signedAt
-            ).toLocaleString()}
+            {new Date(data.signedAt).toLocaleString()}
           </p>
-
           <p>
-            <strong>Hash del Documento :</strong>
+            <strong>Estado del documento:</strong>{' '}
+
+            <span
+              className={
+                data.roomCompleted
+                  ? 'text-green-700 font-semibold'
+                  : 'text-red-700 font-semibold'
+              }
+            >
+              {data.roomCompleted
+                ? 'Finalizado'
+                : 'No finalizado'}
+            </span>
           </p>
-
-          <code className="
-            block
-            bg-gray-100
-            p-3
-            rounded
-            break-all
-            text-xs
-            overflow-x-auto
-          ">
-            {data.documentHash}
-          </code>
-
         </div>
 
         <hr className="my-8 text-gray-700" />
@@ -335,13 +446,6 @@ export default function VerifyPage({
 
                   <p>
                     <strong>
-                      Token:
-                    </strong>{' '}
-                    {signature.signerToken}
-                  </p>
-
-                  <p>
-                    <strong>
                       IP:
                     </strong>{' '}
                     {signature.ipAddress}
@@ -357,18 +461,12 @@ export default function VerifyPage({
                       ).toLocaleString()
                     }
                   </p>
-
                 </div>
-
               </div>
-
             )
           )}
-
         </div>
-
       </div>
-
     </div>
   )
 }

@@ -233,7 +233,7 @@ export default function CertificatePage({
                 py-1
                 rounded-full
                 ">
-                  VÁLIDO
+                  Válido
                 </span>
               ): (
                 <span className="
@@ -243,7 +243,7 @@ export default function CertificatePage({
                 py-1
                 rounded-full
                 ">
-                  INVÁLIDO
+                  Invalido
                 </span>
               )
             }

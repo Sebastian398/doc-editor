@@ -79,6 +79,38 @@ export async function POST(req: Request) {
         response =>
           response.roomId !== roomId
       )
+    const room = await prisma.room.findUnique({
+      where: {
+        id: roomId,
+      },
+
+      select: {
+        isCompleted: true,
+      },
+    })
+
+    if (!room) {
+      return Response.json(
+        {
+          error: 'Sala no encontrada',
+        },
+        {
+          status: 404,
+        }
+      )
+    }
+
+    if (room.isCompleted) {
+      return Response.json(
+        {
+          error:
+            'Este documento ya fue finalizado y no permite modificaciones.',
+        },
+        {
+          status: 403,
+        }
+      )
+    }
 
     if (invalidRoom) {
 
