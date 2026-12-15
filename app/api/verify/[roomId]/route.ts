@@ -1,7 +1,5 @@
-import { sha256, hashResponses } from '@/lib/crypto'
 import { prisma } from '@/lib/db'
-import fs from 'fs/promises'
-import path from 'path'
+import {verifyCertificateIntegrity,} from '@/lib/verification'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -11,34 +9,16 @@ export async function GET(
   {
     params,
   }: {
-    params: Promise<{
-      roomId: string
-    }>
+    params: Promise<{ roomId: string }>
   }
 ) {
   try {
     const { roomId } = await params
 
-    // =====================================
-    // 1. BUSCAR CERTIFICADO
-    // =====================================
+    const verification =
+      await verifyCertificateIntegrity(roomId)
 
-    const certificate =
-      await prisma.completionCertificate.findUnique({
-        where: {
-          roomId,
-        },
-
-        include: {
-          room: {
-            include: {
-              document: true,
-            },
-          },
-        },
-      })
-
-    if (!certificate) {
+    if (!verification) {
       return Response.json(
         {
           valid: false,
@@ -50,148 +30,70 @@ export async function GET(
       )
     }
 
-    // =====================================
-    // 2. LOCALIZAR DOCUMENTO ORIGINAL
-    // =====================================
+    const {
+      certificate,
+      valid,
+      documentHashMatch,
+      responseHashMatch,
+      roomCompleted,
+    } = verification
 
-    const documentUrl = certificate.room.document.fileUrl
-
-    const relativePath = documentUrl.replace(/^\/+/, '')
-
-    const publicDirectory = path.resolve(process.cwd(), 'public')
-
-    const filePath = path.resolve(publicDirectory, relativePath)
-
-    // Evitar rutas fuera del directorio public
-    if (
-      !filePath.startsWith(
-        publicDirectory + path.sep
-      )
-    ) {
-      return Response.json(
-        {
-          valid: false,
-          message: 'Ruta de documento inválida',
-        },
-        {
-          status: 400,
-        }
-      )
-    }
-
-    // =====================================
-    // 3. RECALCULAR HASH DOCUMENTO
-    // =====================================
-
-    let currentDocumentHash: string
-
-    try {
-      const pdfBuffer = await fs.readFile(filePath)
-
-      currentDocumentHash = sha256(pdfBuffer.toString('base64'))
-    } catch (error) {
-      console.error(
-        'ERROR LEYENDO PDF:',
-        error
-      )
-
-      return Response.json(
-        {
-          valid: false,
-          message: 'No fue posible verificar el documento original',
-        },
-        {
-          status: 500,
-        }
-      )
-    }
-
-    // =====================================
-    // 4. CONSULTAR RESPUESTAS ACTUALES
-    // =====================================
-
-    const responses =
-      await prisma.response.findMany({
+    const signatures =
+      await prisma.signatureRecord.findMany({
         where: {
           roomId,
         },
 
+        orderBy: {
+          signedAt: 'asc',
+        },
+
         select: {
-          roomId: true,
-          fieldId: true,
-          value: true,
+          id: true,
+          signerName: true,
+          signerEmail: true,
+          ipAddress: true,
+          signedAt: true,
         },
       })
 
-    // RECALCULAR HASH RESPUESTAS
-    const currentResponseHash = hashResponses(responses)
+    return Response.json(
+      {
+        valid,
 
-    // COMPARAR HASHES
-    const documentHashMatch =
-      currentDocumentHash ===
-      certificate.documentHash
+        certificateId:
+          certificate.id,
 
-    const responseHashMatch =
-      currentResponseHash ===
-      certificate.responseHash
+        roomId:
+          certificate.roomId,
 
-    // VALIDAR ESTADO DE LA SALA
-    const roomCompleted = certificate.room.isCompleted
+        documentName:
+          certificate.room.document.name,
 
-    // RESULTADO GENERAL
-    const valid =
-      documentHashMatch &&
-      responseHashMatch &&
-      roomCompleted
+        signedAt:
+          certificate.signedAt,
 
-    // CONSULTAR FIRMAS
-    const signatures =
-    await prisma.signatureRecord.findMany({
-      where: {roomId,},
+        createdAt:
+          certificate.createdAt,
 
-      orderBy: {signedAt: 'asc',},
+        documentHash:
+          certificate.documentHash,
 
-      select: {
-        id: true,
+        responseHash:
+          certificate.responseHash,
 
-        signerName: true,
+        documentHashMatch,
+        responseHashMatch,
+        roomCompleted,
 
-        signerEmail: true,
-
-        ipAddress: true,
-
-        signedAt: true,
+        signatures,
       },
-    })
-
-    // RESPUESTA FINAL
-    return Response.json({
-      valid,
-
-      certificateId: certificate.id,
-
-      roomId: certificate.roomId,
-
-      documentName: certificate.room.document.name,
-
-      signedAt: certificate.signedAt,
-
-      createdAt: certificate.createdAt,
-
-      documentHash: certificate.documentHash,
-
-      responseHash: certificate.responseHash,
-
-      documentHashMatch,
-
-      responseHashMatch,
-
-      roomCompleted,
-
-      signatures,
-    }, {
-      headers: {'Cache-Control': 'no-store',},
-    })
+      {
+        headers: {
+          'Cache-Control': 'no-store',
+        },
+      }
+    )
 
   } catch (error) {
     console.error(
@@ -202,7 +104,8 @@ export async function GET(
     return Response.json(
       {
         valid: false,
-        message: 'No fue posible verificar el certificado',
+        message:
+          'No fue posible verificar el certificado',
       },
       {
         status: 500,

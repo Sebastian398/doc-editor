@@ -50,6 +50,7 @@ export default function RoomPage({
   params: Promise<{ id: string }>
 }) {
   const [data, setData] = useState<RoomData | null>(null)
+  const [roomLink, setRoomLink] = useState('')
   const [values, setValues] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [activeField, setActiveField] = useState<string | null>(null)
@@ -84,6 +85,8 @@ export default function RoomPage({
     try {
 
       const { id } = await params
+      
+      setRoomLink(id)
 
       const res = await fetch(`/api/room/${id}`)
       if (!res.ok) {
@@ -157,16 +160,7 @@ export default function RoomPage({
 
       const room = await loadRoom()
 
-      if (!room) {
-        return
-      }
-
-      setLoading(false)
-      
-      socket.emit(
-        'join-room',
-        room.id
-      )
+      if (!room) return
 
       setLoading(false)
 
@@ -175,6 +169,43 @@ export default function RoomPage({
     initializeRoom()
 
   }, [params, status])
+
+  useEffect(() => {
+
+  if (!data?.id) return
+
+  const currentRoomId = data.id
+
+  function joinRoom() {
+
+    socket.emit(
+      'join-room',
+      currentRoomId
+    )
+
+  }
+
+  // Cuando Socket.IO se conecte o reconecte
+  socket.on('connect', joinRoom)
+
+  // Si ya está conectado, unirse inmediatamente
+  if (socket.connected) {
+
+    joinRoom()
+
+  } else {
+
+    socket.connect()
+
+  }
+
+  return () => {
+
+    socket.off('connect', joinRoom)
+
+  }
+
+}, [data?.id])
 
   useEffect(() => { if (!containerRef.current) return
 
@@ -228,45 +259,39 @@ export default function RoomPage({
     }
 
   }, [])
-
   useEffect(() => {
 
   if (!data?.id) return
 
   const currentRoomId = data.id
 
-  let active = true
+  async function handleRoomUpdated(
+    payload: { roomId: string }
+  ) {
 
-  // =====================================
-  // CONSULTAR ESTADO ACTUAL DE LA SALA
-  // =====================================
+    if (
+      payload.roomId !== currentRoomId
+    ) {
+      return
+    }
 
-  async function refreshRoom() {
+    const { id: roomLink } = await params
 
     try {
 
       const res = await fetch(
-        `/api/room/${currentRoomId}`,
+        `/api/room/${roomLink}`,
         {
           cache: 'no-store',
         }
       )
 
-      if (!res.ok) {
-        throw new Error(
-          'No fue posible actualizar la sala'
-        )
-      }
+      if (!res.ok) return
 
       const updatedRoom: RoomData =
         await res.json()
 
-      if (!active) return
-
       setData(updatedRoom)
-
-      // Si la sala ya fue finalizada,
-      // sincronizar respuestas definitivas.
 
       if (updatedRoom.isCompleted) {
 
@@ -274,7 +299,7 @@ export default function RoomPage({
           Record<string, string> = {}
 
         updatedRoom.responses.forEach(
-          (response) => {
+          response => {
 
             updatedValues[response.fieldId] =
               response.value
@@ -291,7 +316,7 @@ export default function RoomPage({
     } catch (error) {
 
       console.error(
-        'Error actualizando estado de sala:',
+        'Error actualizando sala:',
         error
       )
 
@@ -299,93 +324,12 @@ export default function RoomPage({
 
   }
 
-  // =====================================
-  // UNIRSE A LA SALA
-  // =====================================
-
-  function joinRoom() {
-
-    socket.emit(
-      'join-room',
-      currentRoomId
-    )
-
-  }
-
-  // =====================================
-  // CUANDO SOCKET.IO SE CONECTA
-  // O RECONECTA
-  // =====================================
-
-  function handleConnect() {
-
-    console.log(
-      'Socket conectado. Sincronizando sala:',
-      currentRoomId
-    )
-
-    joinRoom()
-
-    void refreshRoom()
-
-  }
-
-  // =====================================
-  // CUANDO OTRO DISPOSITIVO ACTUALIZA
-  // LA SALA
-  // =====================================
-
-  function handleRoomUpdated(
-    payload?: { roomId?: string }
-  ) {
-
-    if (
-      payload?.roomId !== currentRoomId
-    ) {
-      return
-    }
-
-    void refreshRoom()
-
-  }
-
-  // =====================================
-  // REGISTRAR EVENTOS
-  // =====================================
-
-  socket.on(
-    'connect',
-    handleConnect
-  )
-
   socket.on(
     'room-updated',
     handleRoomUpdated
   )
 
-  // Si ya está conectado,
-  // unirse inmediatamente.
-
-  if (socket.connected) {
-
-    joinRoom()
-
-    void refreshRoom()
-
-  }
-
-  // =====================================
-  // LIMPIEZA
-  // =====================================
-
   return () => {
-
-    active = false
-
-    socket.off(
-      'connect',
-      handleConnect
-    )
 
     socket.off(
       'room-updated',
@@ -394,8 +338,9 @@ export default function RoomPage({
 
   }
 
-}, [data?.id])
+}, [data?.id, params])
 
+  
   function handleChange(fieldId: string, value: string) {
     setValues((prev) => ({
       ...prev,

@@ -16,6 +16,9 @@ type CertificateType = {
   signerName?: string
   signerEmail?: string
   valid: boolean
+  documentHashMatch: boolean
+  responseHashMatch: boolean
+  roomCompleted: boolean
 }
 
 export default function CertificatePage({
@@ -112,7 +115,7 @@ export default function CertificatePage({
     )
   }
 
-  const parser = new UAParser(certificate.userAgent)
+  const parser = new UAParser(certificate.userAgent ?? '')
   const browser = parser.getBrowser()
   const device = parser.getDevice()
   const os = parser.getOS()
@@ -138,8 +141,8 @@ export default function CertificatePage({
             Descargar PDF
           </a>
           <a
-            href={`/verify/${certificate.roomId}
-            `}className="
+            href={`/verify/${certificate.roomId}`}
+            className="
               bg-green-200
               hover:bg-green-300
               text-green-700
