@@ -1,4 +1,4 @@
-import { sha256 } from '@/lib/crypto'
+import { sha256, hashResponses } from '@/lib/crypto'
 import { prisma } from '@/lib/db'
 import fs from 'fs/promises'
 import path from 'path'
@@ -54,17 +54,13 @@ export async function GET(
     // 2. LOCALIZAR DOCUMENTO ORIGINAL
     // =====================================
 
-    const documentUrl =
-      certificate.room.document.fileUrl
+    const documentUrl = certificate.room.document.fileUrl
 
-    const relativePath =
-      documentUrl.replace(/^\/+/, '')
+    const relativePath = documentUrl.replace(/^\/+/, '')
 
-    const publicDirectory =
-      path.resolve(process.cwd(), 'public')
+    const publicDirectory = path.resolve(process.cwd(), 'public')
 
-    const filePath =
-      path.resolve(publicDirectory, relativePath)
+    const filePath = path.resolve(publicDirectory, relativePath)
 
     // Evitar rutas fuera del directorio public
     if (
@@ -90,13 +86,9 @@ export async function GET(
     let currentDocumentHash: string
 
     try {
-      const pdfBuffer =
-        await fs.readFile(filePath)
+      const pdfBuffer = await fs.readFile(filePath)
 
-      currentDocumentHash =
-        sha256(
-          pdfBuffer.toString('base64')
-        )
+      currentDocumentHash = sha256(pdfBuffer.toString('base64'))
     } catch (error) {
       console.error(
         'ERROR LEYENDO PDF:',
@@ -106,8 +98,7 @@ export async function GET(
       return Response.json(
         {
           valid: false,
-          message:
-            'No fue posible verificar el documento original',
+          message: 'No fue posible verificar el documento original',
         },
         {
           status: 500,
@@ -125,24 +116,17 @@ export async function GET(
           roomId,
         },
 
-        orderBy: {
-          fieldId: 'asc',
+        select: {
+          roomId: true,
+          fieldId: true,
+          value: true,
         },
       })
 
-    // =====================================
-    // 5. RECALCULAR HASH RESPUESTAS
-    // =====================================
+    // RECALCULAR HASH RESPUESTAS
+    const currentResponseHash = hashResponses(responses)
 
-    const currentResponseHash =
-      sha256(
-        JSON.stringify(responses)
-      )
-
-    // =====================================
-    // 6. COMPARAR HASHES
-    // =====================================
-
+    // COMPARAR HASHES
     const documentHashMatch =
       currentDocumentHash ===
       certificate.documentHash
@@ -151,26 +135,16 @@ export async function GET(
       currentResponseHash ===
       certificate.responseHash
 
-    // =====================================
-    // 7. VALIDAR ESTADO DE LA SALA
-    // =====================================
+    // VALIDAR ESTADO DE LA SALA
+    const roomCompleted = certificate.room.isCompleted
 
-    const roomCompleted =
-      certificate.room.isCompleted
-
-    // =====================================
-    // 8. RESULTADO GENERAL
-    // =====================================
-
+    // RESULTADO GENERAL
     const valid =
       documentHashMatch &&
       responseHashMatch &&
       roomCompleted
 
-    // =====================================
-    // 9. CONSULTAR FIRMAS
-    // =====================================
-
+    // CONSULTAR FIRMAS
     const signatures =
     await prisma.signatureRecord.findMany({
       where: {roomId,},
@@ -190,10 +164,7 @@ export async function GET(
       },
     })
 
-    // =====================================
-    // 10. RESPUESTA FINAL
-    // =====================================
-
+    // RESPUESTA FINAL
     return Response.json({
       valid,
 
@@ -231,8 +202,7 @@ export async function GET(
     return Response.json(
       {
         valid: false,
-        message:
-          'No fue posible verificar el certificado',
+        message: 'No fue posible verificar el certificado',
       },
       {
         status: 500,

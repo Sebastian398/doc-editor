@@ -1,115 +1,287 @@
 import { prisma } from '@/lib/db'
-import { headers } from 'next/headers'
 import { authOptions } from '@/lib/auth'
+import { lockRoom } from '@/lib/room-lock'
+import { hashResponses } from '@/lib/crypto'
 import { getServerSession } from 'next-auth'
 import { generateSignerToken } from '@/lib/token'
+import {emitDashboardUpdated, emitRoomUpdated, emitFlowUpdated,} from '@/lib/socket-emitter'
 
 export async function POST(
   req: Request,
   {
     params,
   }: {
-    params: Promise<{
-      id: string
-    }>
+    params: Promise<{ id: string }>
   }
 ) {
+  try {
+    const { id } = await params
 
-  const { id } = await params
-  const session = await getServerSession(authOptions)
-  if (!session?.user) {
-    return Response.json(
-      {error: 'No autorizado',},
-      {status: 401,}
+    // VALIDAR SESIÓN
+
+    const session =
+      await getServerSession(authOptions)
+
+    if (!session?.user) {
+      return Response.json(
+        { error: 'No autorizado' },
+        { status: 401 }
+      )
+    }
+
+    // EVIDENCIA TÉCNICA
+
+    const userAgent =
+      req.headers.get('user-agent')
+
+    const forwardedFor =
+      req.headers.get('x-forwarded-for')
+
+    const realIp =
+      forwardedFor
+        ? forwardedFor.split(',')[0].trim()
+        : req.headers.get('x-real-ip') ??
+          'unknown'
+
+    const signerToken =
+      generateSignerToken()
+
+    const signerName =
+      session.user.name ?? null
+
+    const signerEmail =
+      session.user.email ?? null
+
+    // TRANSACCIÓN
+
+    const result = await prisma.$transaction(
+      async (tx) => {
+        // Bloquear sala
+
+        const exists =
+          await lockRoom(tx, id)
+
+        if (!exists) {
+          return {
+            status: 404,
+            error: 'Sala no encontrada',
+          }
+        }
+
+        // Consultar sala y documento
+
+        const room =
+          await tx.room.findUnique({
+            where: { id },
+
+            include: {
+              document: {
+                include: {
+                  fields: true,
+                },
+              },
+
+              responses: true,
+            },
+          })
+
+        if (!room) {
+          return {
+            status: 404,
+            error: 'Sala no encontrada',
+          }
+        }
+
+        // EVITAR DOBLE FINALIZACIÓN
+
+        if (room.isCompleted) {
+          return {
+            status: 200,
+            ok: true,
+            alreadyCompleted: true,
+          }
+        }
+
+        // VALIDAR CAMPOS
+
+        const fields =
+          room.document.fields
+
+        if (fields.length === 0) {
+          return {
+            status: 400,
+            error:
+              'El documento no tiene campos configurados.',
+          }
+        }
+
+        const missingFields =
+          fields.filter(field => {
+            const response =
+              room.responses.find(
+                item =>
+                  item.fieldId === field.id
+              )
+
+            return (
+              !response ||
+              !response.value.trim()
+            )
+          })
+
+        if (missingFields.length > 0) {
+          return {
+            status: 400,
+            error:
+              'Debes completar todos los campos antes de finalizar.',
+          }
+        }
+
+        // VALIDAR HASH DOCUMENTAL
+
+        if (!room.documentHash) {
+          return {
+            status: 400,
+            error:
+              'La sala no tiene un hash documental.',
+          }
+        }
+
+        // CALCULAR HASH DEFINITIVO
+
+        const canonicalResponses =
+          room.responses.map(response => ({
+            roomId: response.roomId,
+            fieldId: response.fieldId,
+            value: response.value,
+          }))
+
+        const responseHash =
+          hashResponses(canonicalResponses)
+
+        const signedAt = new Date()
+
+        // FINALIZAR SALA
+
+        await tx.room.update({
+          where: { id },
+
+          data: {
+            isCompleted: true,
+            signedAt,
+            responseHash,
+          },
+        })
+
+        // GENERAR CERTIFICADO
+
+        await tx.completionCertificate.upsert({
+          where: {
+            roomId: id,
+          },
+
+          update: {
+            signerToken,
+            signerName,
+            signerEmail,
+
+            documentHash:
+              room.documentHash,
+
+            responseHash,
+
+            ipAddress: realIp,
+            userAgent,
+            signedAt,
+          },
+
+          create: {
+            roomId: id,
+
+            signerToken,
+            signerName,
+            signerEmail,
+
+            documentHash:
+              room.documentHash,
+
+            responseHash,
+
+            ipAddress: realIp,
+            userAgent,
+            signedAt,
+          },
+        })
+
+        // REGISTRAR FIRMA
+
+        await tx.signatureRecord.create({
+          data: {
+            roomId: id,
+
+            signerToken,
+            signerName,
+            signerEmail,
+
+            ipAddress: realIp,
+            userAgent,
+            signedAt,
+          },
+        })
+
+        return {
+          status: 200,
+          ok: true,
+          alreadyCompleted: false,
+        }
+      },
+      {
+        maxWait: 10000,
+        timeout: 20000,
+      }
     )
-  }
-  const headersList = await headers()
-  const userAgent = headersList.get('user-agent')
-  const forwardedFor = headersList.get('x-forwarded-for')
-  const realIp =
-  forwardedFor
-    ? forwardedFor
-      .split(',')[0]
-      .trim()
-    : headersList.get('x-real-ip')
-      ?? 'unknown'
-  const signerToken = generateSignerToken()
-  const signerName = session.user.name ?? null
-  const signerEmail = session.user.email ?? null
-  const room =
-  await prisma.room.findUnique({
-    where: { id },
-    include: {responses: true,},
-  })
-  if (!room) {
-    return Response.json(
-      {error: 'Sala no encontrada',},
-      {status: 404,}
-    )
-  }
-  if (room.isCompleted) {
+
+    // RESPONDER ERRORES
+
+    if (!result.ok) {
+      return Response.json(
+        {
+          error: result.error,
+        },
+        {
+          status: result.status,
+        }
+      )
+    }
+
+    // NOTIFICAR CAMBIOS
+
+    if (!result.alreadyCompleted) {
+      emitDashboardUpdated()
+      emitRoomUpdated(id)
+      emitFlowUpdated()
+    }
+
     return Response.json({
       ok: true,
+      alreadyCompleted:
+        result.alreadyCompleted,
     })
-  }
-  const updatedRoom =
-  await prisma.room.update({
-    where: {id,},
-    data: {
-      isCompleted: true,
-      signedAt: new Date(),
-    },
-  })
-  if (
-    room?.documentHash &&
-    room?.responseHash
-  ) {
 
-    await prisma
-      .completionCertificate
-      .upsert({
+  } catch (error) {
+    console.error(
+      'ERROR FINALIZANDO SALA:',
+      error
+    )
 
-        where: {roomId: id,},
-
-        update: {
-          signerToken,
-          signerName,
-          signerEmail,
-          documentHash: room.documentHash,
-          responseHash: room.responseHash,
-          ipAddress: realIp,
-          userAgent,
-          signedAt: updatedRoom.signedAt!,
-        },
-
-        create: {
-          roomId: id,
-          signerToken,
-          signerName,
-          signerEmail,
-          documentHash: room.documentHash,
-          responseHash: room.responseHash,
-          ipAddress: realIp,
-          userAgent,
-          signedAt:updatedRoom.signedAt!,
-        },
-      })
-    await prisma.signatureRecord.create({
-      data: {
-        roomId: id,
-        signerToken,
-        signerName,
-        signerEmail,
-        ipAddress: realIp,
-        userAgent,
-        signedAt: updatedRoom.signedAt!,
+    return Response.json(
+      {
+        error:
+          'No fue posible finalizar la sala.',
       },
-
-    })  
+      {
+        status: 500,
+      }
+    )
   }
-
-  return Response.json({
-    ok: true,
-  })
-
 }

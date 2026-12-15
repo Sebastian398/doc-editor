@@ -161,6 +161,8 @@ export default function RoomPage({
         return
       }
 
+      setLoading(false)
+      
       socket.emit(
         'join-room',
         room.id
@@ -196,36 +198,203 @@ export default function RoomPage({
   }, [data])
   useEffect(() => {
 
-  function handleFieldUpdated(
-    payload: {
-      fieldId: string
-      value: string
+    function handleFieldUpdated(
+      payload: {
+        fieldId: string
+        value: string
+      }
+    ) {
+
+      setValues((prev) => ({
+        ...prev,
+        [payload.fieldId]:
+          payload.value,
+      }))
+
     }
-  ) {
 
-    setValues((prev) => ({
-      ...prev,
-      [payload.fieldId]:
-        payload.value,
-    }))
-
-  }
-
-  socket.on(
-    'field-updated',
-    handleFieldUpdated
-  )
-
-  return () => {
-
-    socket.off(
+    socket.on(
       'field-updated',
       handleFieldUpdated
     )
 
+    return () => {
+
+      socket.off(
+        'field-updated',
+        handleFieldUpdated
+      )
+
+    }
+
+  }, [])
+
+  useEffect(() => {
+
+  if (!data?.id) return
+
+  const currentRoomId = data.id
+
+  let active = true
+
+  // =====================================
+  // CONSULTAR ESTADO ACTUAL DE LA SALA
+  // =====================================
+
+  async function refreshRoom() {
+
+    try {
+
+      const res = await fetch(
+        `/api/room/${currentRoomId}`,
+        {
+          cache: 'no-store',
+        }
+      )
+
+      if (!res.ok) {
+        throw new Error(
+          'No fue posible actualizar la sala'
+        )
+      }
+
+      const updatedRoom: RoomData =
+        await res.json()
+
+      if (!active) return
+
+      setData(updatedRoom)
+
+      // Si la sala ya fue finalizada,
+      // sincronizar respuestas definitivas.
+
+      if (updatedRoom.isCompleted) {
+
+        const updatedValues:
+          Record<string, string> = {}
+
+        updatedRoom.responses.forEach(
+          (response) => {
+
+            updatedValues[response.fieldId] =
+              response.value
+
+          }
+        )
+
+        setValues(updatedValues)
+
+        setAutoSaveStatus('idle')
+
+      }
+
+    } catch (error) {
+
+      console.error(
+        'Error actualizando estado de sala:',
+        error
+      )
+
+    }
+
   }
 
-}, [])
+  // =====================================
+  // UNIRSE A LA SALA
+  // =====================================
+
+  function joinRoom() {
+
+    socket.emit(
+      'join-room',
+      currentRoomId
+    )
+
+  }
+
+  // =====================================
+  // CUANDO SOCKET.IO SE CONECTA
+  // O RECONECTA
+  // =====================================
+
+  function handleConnect() {
+
+    console.log(
+      'Socket conectado. Sincronizando sala:',
+      currentRoomId
+    )
+
+    joinRoom()
+
+    void refreshRoom()
+
+  }
+
+  // =====================================
+  // CUANDO OTRO DISPOSITIVO ACTUALIZA
+  // LA SALA
+  // =====================================
+
+  function handleRoomUpdated(
+    payload?: { roomId?: string }
+  ) {
+
+    if (
+      payload?.roomId !== currentRoomId
+    ) {
+      return
+    }
+
+    void refreshRoom()
+
+  }
+
+  // =====================================
+  // REGISTRAR EVENTOS
+  // =====================================
+
+  socket.on(
+    'connect',
+    handleConnect
+  )
+
+  socket.on(
+    'room-updated',
+    handleRoomUpdated
+  )
+
+  // Si ya está conectado,
+  // unirse inmediatamente.
+
+  if (socket.connected) {
+
+    joinRoom()
+
+    void refreshRoom()
+
+  }
+
+  // =====================================
+  // LIMPIEZA
+  // =====================================
+
+  return () => {
+
+    active = false
+
+    socket.off(
+      'connect',
+      handleConnect
+    )
+
+    socket.off(
+      'room-updated',
+      handleRoomUpdated
+    )
+
+  }
+
+}, [data?.id])
 
   function handleChange(fieldId: string, value: string) {
     setValues((prev) => ({
@@ -371,8 +540,14 @@ export default function RoomPage({
 }
 
 async function autoSave() {
-  setAutoSaveStatus('saving')
+
   if (!data) return
+
+  if (data.isCompleted) return
+
+  if (saving) return
+
+  setAutoSaveStatus('saving')
 
   const responses =
     Object.entries(values).map(
@@ -438,6 +613,10 @@ useEffect(() => {
 
   if (!data) return
 
+  if (data.isCompleted) return
+
+  if (saving) return
+
   const timeout = setTimeout(() => {
 
     autoSave()
@@ -446,7 +625,12 @@ useEffect(() => {
 
   return () => clearTimeout(timeout)
 
-}, [values])
+}, [
+  values,
+  data?.id,
+  data?.isCompleted,
+  saving,
+])
 
   if (loading) {
     return (
@@ -537,7 +721,6 @@ useEffect(() => {
               ● Guardando...
             </span>
           )}
-
           {autoSaveStatus === 'saved' && (
             <span className="text-green-600">
               ✓ Guardado automáticamente
@@ -547,11 +730,49 @@ useEffect(() => {
         </div>
         </div>
 
-        <button disabled={loading || saving} onClick={handleSubmit}
-          className="flex items-center gap-2 bg-green-500 text-white px-3 sm:px-4 py-2 text-sm sm:text-base rounded-lg hover:bg-green-600 transition shadow"
-        >
-          Guardar documento
-        </button>
+        {data.isCompleted ? (
+
+          <span
+            className="
+              inline-flex
+              items-center
+              justify-center
+              bg-green-100
+              text-green-700
+              px-3
+              py-2
+              rounded-lg
+              text-sm
+              font-semibold
+            "
+          >
+            ✓ Documento finalizado
+          </span>
+        ) : (
+          <button
+            type="button"
+            disabled={loading || saving}
+            onClick={handleSubmit}
+            className="
+              flex
+              items-center
+              justify-center
+              bg-green-500
+              text-white
+              px-3
+              sm:px-4
+              py-2
+              rounded-lg
+              hover:bg-green-600
+              transition
+              disabled:opacity-50
+            "
+          >
+            {saving
+              ? 'Finalizando...'
+              : 'Guardar documento'}
+          </button>
+        )}
       </div>
 
       {/* CONTENIDO */}

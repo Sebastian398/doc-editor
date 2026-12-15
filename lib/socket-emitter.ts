@@ -10,12 +10,12 @@ export function emitDashboardUpdated() {
 export function emitRoomUpdated(
   roomId: string
 ) {
-
   socket.emit(
     'room-updated',
-    roomId
+    {
+      roomId,
+    }
   )
-
 }
 
 export function emitFlowUpdated() {

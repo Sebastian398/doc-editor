@@ -1,7 +1,9 @@
 import { prisma } from '@/lib/db'
-import { sha256 } from '@/lib/crypto'
-import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { hashResponses } from '@/lib/crypto'
+import { lockRoom } from '@/lib/room-lock'
+
+import { getServerSession } from 'next-auth'
 
 import {
   emitDashboardUpdated,
@@ -16,159 +18,204 @@ type ResponseInput = {
 }
 
 export async function POST(req: Request) {
-
   try {
+    // VALIDAR SESIÓN
 
     const session =
-      await getServerSession(
-        authOptions
-      )
+      await getServerSession(authOptions)
 
     if (!session?.user) {
-
       return Response.json(
-        {
-          error: 'No autorizado',
-        },
-        {
-          status: 401,
-        }
+        { error: 'No autorizado' },
+        { status: 401 }
       )
-
     }
+
+    // VALIDAR DATOS
 
     const body: {
       responses: ResponseInput[]
     } = await req.json()
 
     if (
-      !body.responses ||
+      !Array.isArray(body.responses) ||
       body.responses.length === 0
     ) {
-
       return Response.json(
-        {
-          error:
-            'No se recibieron respuestas',
-        },
-        {
-          status: 400,
-        }
+        { error: 'No se recibieron respuestas' },
+        { status: 400 }
       )
-
     }
 
     const roomId = body.responses[0]?.roomId
 
     if (!roomId) {
-
       return Response.json(
-        {
-          error:
-            'roomId inválido',
-        },
-        {
-          status: 400,
-        }
+        { error: 'roomId inválido' },
+        { status: 400 }
       )
-
     }
 
-    const invalidRoom =
+    const invalidResponse =
       body.responses.some(
         response =>
-          response.roomId !== roomId
+          response.roomId !== roomId ||
+          typeof response.fieldId !== 'string' ||
+          !response.fieldId ||
+          typeof response.value !== 'string'
       )
-    const room = await prisma.room.findUnique({
-      where: {
-        id: roomId,
-      },
 
-      select: {
-        isCompleted: true,
-      },
-    })
-
-    if (!room) {
-      return Response.json(
-        {
-          error: 'Sala no encontrada',
-        },
-        {
-          status: 404,
-        }
-      )
-    }
-
-    if (room.isCompleted) {
+    if (invalidResponse) {
       return Response.json(
         {
           error:
-            'Este documento ya fue finalizado y no permite modificaciones.',
+            'Las respuestas recibidas son inválidas.',
         },
-        {
-          status: 403,
-        }
+        { status: 400 }
       )
     }
 
-    if (invalidRoom) {
+    // TRANSACCIÓN
 
-      return Response.json(
-        {
-          error:
-            'Las respuestas pertenecen a salas diferentes',
-        },
-        {
-          status: 400,
+    const result = await prisma.$transaction(
+      async (tx) => {
+        // Bloquear sala
+
+        const exists =
+          await lockRoom(tx, roomId)
+
+        if (!exists) {
+          return {
+            status: 404,
+            error: 'Sala no encontrada',
+          }
         }
-      )
 
-    }
+        // Consultar estado actualizado
 
-    for (const response of body.responses) {
+        const room = await tx.room.findUnique({
+          where: { id: roomId },
 
-      await prisma.response.upsert({
-
-        where: {
-          roomId_fieldId: {
-            roomId: response.roomId,
-            fieldId: response.fieldId,
+          select: {
+            isCompleted: true,
+            documentId: true,
           },
-        },
+        })
 
-        update: {
-          value: response.value,
-        },
+        if (!room) {
+          return {
+            status: 404,
+            error: 'Sala no encontrada',
+          }
+        }
 
-        create: {
-          roomId: response.roomId,
-          fieldId: response.fieldId,
-          value: response.value,
-        },
+        if (room.isCompleted) {
+          return {
+            status: 403,
+            error:
+              'Este documento ya fue finalizado y no permite modificaciones.',
+          }
+        }
 
-      })
+        // Comprobar que los campos pertenecen al documento de la sala
 
+        const validFields =
+          await tx.field.findMany({
+            where: {
+              documentId: room.documentId,
+            },
+            select: {
+              id: true,
+            },
+          })
+
+        const validIds = new Set(
+          validFields.map(field => field.id)
+        )
+
+        const allFieldsValid =
+          body.responses.every(
+            response =>
+              validIds.has(response.fieldId)
+          )
+
+        if (!allFieldsValid) {
+          return {
+            status: 400,
+            error:
+              'Una o más respuestas no pertenecen al documento.',
+          }
+        }
+
+        // GUARDAR RESPUESTAS
+
+        for (const response of body.responses) {
+          await tx.response.upsert({
+            where: {
+              roomId_fieldId: {
+                roomId,
+                fieldId: response.fieldId,
+              },
+            },
+
+            update: {
+              value: response.value,
+            },
+
+            create: {
+              roomId,
+              fieldId: response.fieldId,
+              value: response.value,
+            },
+          })
+        }
+
+        // CALCULAR HASH CANÓNICO
+
+        const allResponses =
+          await tx.response.findMany({
+            where: { roomId },
+
+            select: {
+              roomId: true,
+              fieldId: true,
+              value: true,
+            },
+          })
+
+        const responseHash =
+          hashResponses(allResponses)
+
+        // ACTUALIZAR SALA
+
+        await tx.room.update({
+          where: { id: roomId },
+
+          data: {
+            responseHash,
+          },
+        })
+
+        return {
+          status: 200,
+          ok: true,
+        }
+      },
+      {
+        maxWait: 10000,
+        timeout: 20000,
+      }
+    )
+
+    // RESPUESTA
+    if (!result.ok) {
+      return Response.json(
+        { error: result.error },
+        { status: result.status }
+      )
     }
 
-    const allResponses =
-      await prisma.response.findMany({
-
-        where: {roomId,},
-
-        orderBy: {fieldId: 'asc',},
-
-      })
-
-    const responseHash =
-      sha256(
-        JSON.stringify(allResponses)
-      )
-
-    await prisma.room.update({
-      where: {id: roomId,},
-      data: {responseHash,},
-    })
+    // Emitir eventos después de confirmar la transacción
 
     emitDashboardUpdated()
     emitRoomUpdated(roomId)
@@ -179,14 +226,17 @@ export async function POST(req: Request) {
     })
 
   } catch (error) {
-
-    console.error(error)
-
-    return Response.json(
-      {error: 'No fue posible guardar las respuestas',},
-      {status: 500,}
+    console.error(
+      'ERROR GUARDANDO RESPUESTAS:',
+      error
     )
 
+    return Response.json(
+      {
+        error:
+          'No fue posible guardar las respuestas',
+      },
+      { status: 500 }
+    )
   }
-
 }
