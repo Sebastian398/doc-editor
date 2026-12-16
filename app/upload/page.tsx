@@ -45,52 +45,175 @@ export default function UploadPage() {
 
   // SUBIR DOCUMENTO
   async function handleUpload() {
-    if (!file) return
+
+    if (!file || loading) return
 
     setLoading(true)
+    setError(null)
 
     try {
+
+      // PREPARAR ARCHIVO
+
       const formData = new FormData()
+
       formData.append('file', file)
 
-      const uploadRes = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      })
+      // SUBIR ARCHIVO FÍSICO
 
-      if (!uploadRes.ok) throw new Error()
+      const uploadRes = await fetch(
+        '/api/upload',
+        {
+          method: 'POST',
+          body: formData,
+        }
+      )
 
-      const uploadData = await uploadRes.json()
+      const uploadData =
+        await uploadRes.json()
 
-      const saveRes = await fetch('/api/documents', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: file.name,
-          fileUrl: uploadData.url,
-        }),
-      })
+      // DOCUMENTO DUPLICADO
 
-      if (!saveRes.ok) throw new Error()
-      toast.fire({
+      if (
+        uploadRes.status === 409 &&
+        uploadData.code ===
+          'DOCUMENT_ALREADY_EXISTS'
+      ) {
+
+        await Swal.fire({
+          icon: 'warning',
+          iconColor: '#f59e0b',
+
+          title: 'Documento ya cargado',
+
+          text:
+            `Ya tienes un documento llamado "${file.name}" registrado en tu cuenta. Puedes utilizar el existente o cambiar el nombre del archivo para subirlo.`,
+
+          confirmButtonText: 'Entendido',
+
+          confirmButtonColor: '#3b82f6',
+        })
+
+        return
+      }
+
+      // ERROR AL SUBIR
+
+      if (!uploadRes.ok) {
+
+        throw new Error(
+          uploadData.error ||
+          'No fue posible cargar el archivo PDF.'
+        )
+
+      }
+
+      // REGISTRAR DOCUMENTO
+
+      const saveRes = await fetch(
+        '/api/documents',
+        {
+          method: 'POST',
+
+          headers: {
+            'Content-Type':
+              'application/json',
+          },
+
+          body: JSON.stringify({
+            name: file.name,
+            fileUrl: uploadData.url,
+          }),
+        }
+      )
+
+      const saveData =
+        await saveRes.json()
+
+      // DUPLICADO AL REGISTRAR
+
+      if (
+        saveRes.status === 409 &&
+        saveData.code ===
+          'DOCUMENT_ALREADY_EXISTS'
+      ) {
+
+        await Swal.fire({
+          icon: 'warning',
+          iconColor: '#f59e0b',
+
+          title: 'Documento ya registrado',
+
+          text:
+            `El documento "${file.name}" ya existe en tu cuenta. No es necesario volver a cargarlo.`,
+
+          confirmButtonText: 'Entendido',
+
+          confirmButtonColor: '#3b82f6',
+        })
+
+        return
+      }
+
+      // ERROR AL REGISTRAR
+
+      if (!saveRes.ok) {
+
+        throw new Error(
+          saveData.error ||
+          'No fue posible registrar el documento.'
+        )
+
+      }
+
+      // CARGA EXITOSA
+
+      await toast.fire({
         icon: 'success',
-        title: 'Documento subido correctamente',
+        iconColor: '#22c55e',
+
+        title:
+          'Documento subido correctamente',
       })
 
-      // limpiar estado
+      // LIMPIAR FORMULARIO
+
       setFile(null)
       setPreviewUrl(null)
       setError(null)
 
-    } catch {
-      toast.fire({
+    } catch (error) {
+
+      console.error(
+        'ERROR SUBIENDO DOCUMENTO:',
+        error
+      )
+
+      await Swal.fire({
         icon: 'error',
         iconColor: '#ef4444',
-        title: 'Error subiendo documento',
+
+        title:
+          'No fue posible subir el documento',
+
+        text:
+          error instanceof Error
+            ? error.message
+            : 'Ocurrió un error inesperado.',
+
+        confirmButtonText:
+          'Entendido',
+
+        confirmButtonColor:
+          '#3b82f6',
       })
+
     } finally {
+
       setLoading(false)
+
     }
+
   }
 
   return (

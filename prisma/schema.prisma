@@ -16,6 +16,7 @@ model Document {
   createdAt DateTime @default(now())
   fields    Field[]
   rooms     Room[]
+  @@unique([ownerId, name])
 }
 
 model Field {
