@@ -1,6 +1,6 @@
 import QRCode from 'qrcode'
-import { prisma } from '@/lib/db'
 import { UAParser } from 'ua-parser-js'
+import { verifyCertificateIntegrity} from '@/lib/verification'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 
 export async function GET(
@@ -9,42 +9,31 @@ export async function GET(
 ) {
 
   const { roomId } = await params
+  const verification = await verifyCertificateIntegrity(roomId)
 
-  const certificate =
-    await prisma.completionCertificate.findUnique({
-      where: {
-        roomId,
-      },
-      include: {
-        room: {
-          include: {
-            document: true,
-          },
-        },
-      },
-    })
-
-  if (!certificate) {
-
+  if (!verification) {
     return new Response(
       'Certificado no encontrado',
       {
         status: 404,
       }
     )
-
   }
 
-  const pdf =
-    await PDFDocument.create()
+  const {
+    certificate,
+    valid,
+    documentHashMatch,
+    responseHashMatch,
+    roomCompleted,
+  } = verification
+
+  const pdf = await PDFDocument.create()
 
   let page = pdf.addPage([595, 842])
 
 
-  const font =
-    await pdf.embedFont(
-      StandardFonts.Helvetica
-    )
+  const font = await pdf.embedFont(StandardFonts.Helvetica)
 
   let y = 790
 
@@ -88,9 +77,7 @@ export async function GET(
     qrBase64
   )
 
-  /* ===================================
-    HEADER
-  =================================== */
+  /* HEADER */
 
   page.drawText(
     'CERTIFICADO DE COMPLETADO',
@@ -137,9 +124,7 @@ export async function GET(
 
   y -= 25
 
-  /* ===================================
-    GENERAL INFO
-  =================================== */
+  /* GENERAL INFO */
 
   draw('INFORMACION GENERAL', 14)
 
@@ -161,9 +146,7 @@ export async function GET(
 
   y -= 10
 
-  /* ===================================
-    SIGNER
-  =================================== */
+  /* SIGNER */
 
   draw('INFORMACION FIRMANTE', 14)
 
@@ -183,9 +166,7 @@ export async function GET(
 
   y -= 10
 
-  /* ===================================
-    AUTHENTICATION
-  =================================== */
+  /* AUTHENTICATION */
 
   draw('EVIDENCIA DE AUTENTICACION', 14)
 
@@ -218,9 +199,7 @@ export async function GET(
 
   y -= 10
 
-  /* ===================================
-    STATUS
-  =================================== */
+  /* STATUS */
 
   draw('ESTADO DE DOCUMENTO', 14)
 
@@ -229,24 +208,25 @@ export async function GET(
     y: y - 5,
     width: 120,
     height: 22,
-    color: rgb(0.90, 0.98, 0.90),
+
+    color: valid
+      ? rgb(0.90, 0.98, 0.90)
+      : rgb(1, 0.90, 0.90),
   })
 
-  const valid =
-  certificate.documentHash &&
-  certificate.responseHash
   page.drawText(
     valid
-      ? 'VÁLIDO'
-      : 'INVÁLIDO',
+      ? 'VALIDO'
+      : 'INVALIDO',
     {
       x: 88,
       y,
       size: 12,
       font,
+
       color: valid
-      ? rgb(0,0.6,0)
-      : rgb(0.8,0,0),
+        ? rgb(0, 0.6, 0)
+        : rgb(0.8, 0, 0),
     }
   )
 
@@ -268,9 +248,7 @@ export async function GET(
 
   }
 
-  /* ===================================
-    HASHES
-  =================================== */
+  /* HASHES */
 
   draw('INTEGRIDAD DE DOCUMENTO', 14)
 
@@ -295,21 +273,42 @@ export async function GET(
 
   y -= 10
 
-  /* ===================================
-    VERIFICATION
-  =================================== */
+  /* VERIFICATION */
 
   draw('VERIFICACION DE CERTIFICADO ', 14)
 
   draw(`ID del certificado: ${certificate.id}`)
 
   draw(
-  `Estado de verificación: ${
-    certificate.documentHash &&
-    certificate.responseHash
-    ? 'Válido'
-    : 'Invalido'
-  }`
+    `Estado de verificación: ${
+      valid
+        ? 'VALIDO'
+        : 'INVALIDO'
+    }`
+  )
+
+  draw(
+    `Integridad del documento: ${
+      documentHashMatch
+        ? 'CORRECTA'
+        : 'NO CONFIRMADA'
+    }`
+  )
+
+  draw(
+    `Integridad de respuestas: ${
+      responseHashMatch
+        ? 'CORRECTA'
+        : 'NO CONFIRMADA'
+    }`
+  )
+
+  draw(
+    `Estado de sala: ${
+      roomCompleted
+        ? 'FINALIZADA'
+        : 'NO FINALIZADA'
+    }`
   )
 
   draw(
@@ -350,59 +349,62 @@ y -= 140
   draw('AVISO LEGAL', 14)
 
   const legalText = [
-
-  'Este certificado confirma que el',
-
-  'documento fue completado y firmado',
-
-  'dentro de la plataforma.',
-
-  '',
-
-  'La integridad del documento',
-
-  'está protegida mediante',
-
-  'hashes criptográficos SHA-256.',
-
-  '',
-
-  'Cualquier modificación al',
-
-  'documento o a las respuestas',
-
-  'registradas invalidará',
-
-  'el proceso de verificación.',
-
+    'Este certificado registra la finalizacion',
+    'del documento dentro de Doc-Editor.',
+    '',
+    'La integridad del documento y sus',
+    'respuestas se comprueba mediante',
+    'comparaciones criptograficas SHA-256.',
+    '',
+    'Si los datos actuales no coinciden',
+    'con los hashes registrados, la',
+    'verificacion de integridad fallara.',
+    '',
+    'Este certificado no sustituye por',
+    'si solo una firma digital certificada.',
   ]
 
   for (const line of legalText) {
     draw(line, 10)
   }
 
+  // =====================================
+  // PIE DEL CERTIFICADO
+  // =====================================
+
+  // Reservar espacio
+  if (y < 100) {
+    page = pdf.addPage([595, 842])
+    y = 790
+  }
+
   y -= 10
 
   page.drawLine({
-    start: { x: 50, y },
-    end: { x: 545, y },
+    start: {
+      x: 50,
+      y,
+    },
+
+    end: {
+      x: 545,
+      y,
+    },
+
     thickness: 1,
     color: rgb(0.85, 0.85, 0.85),
   })
 
-  y -= 18
+  y -= 22
 
-  page.drawText(
-    `Certificado generado automáticamente por Doc-Editor.
+  draw(
+    'Certificado generado automaticamente por Doc-Editor.',
+    10
+  )
 
-    Este certificado puede verificarse mediante el código QR o el enlace de validación incluido en este documento.`,
-    {
-      x: 50,
-      y,
-      size: 10,
-      font,
-      color: rgb(0.45, 0.45, 0.45),
-    }
+  draw(
+    'Verifique su integridad mediante el codigo QR o la URL incluida.',
+    10
   )
   const bytes = await pdf.save()
 

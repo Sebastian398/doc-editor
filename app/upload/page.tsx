@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Upload, FileText, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
@@ -16,6 +16,20 @@ export default function UploadPage() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  
+  // LIBERAR MEMORIA DE LA VISTA PREVIA
+  useEffect(() => {
+
+    return () => {
+
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl)
+      }
+
+    }
+
+  }, [previewUrl])
+
   const toast = Swal.mixin({
     toast: true,
     position: 'top-end',
@@ -24,197 +38,145 @@ export default function UploadPage() {
     timerProgressBar: true,
   })
 
-
   // VALIDAR PDF
   function validateFile(selectedFile: File) {
+
     const isPDF =
       selectedFile.type === 'application/pdf' ||
-      selectedFile.name.toLowerCase().endsWith('.pdf')
+      selectedFile.name
+        .toLowerCase()
+        .endsWith('.pdf')
+
+    const maxSize = 20 * 1024 * 1024
 
     if (!isPDF) {
-      setError('Solo se permiten archivos PDF')
+
+      setError('Solo se permiten archivos PDF.')
+
       setFile(null)
       setPreviewUrl(null)
+
+      return false
+    }
+
+    if (selectedFile.size === 0) {
+
+      setError('El archivo seleccionado está vacío.')
+
+      setFile(null)
+      setPreviewUrl(null)
+
+      return false
+    }
+
+    if (selectedFile.size > maxSize) {
+
+      setError('El archivo supera el tamaño máximo de 20 MB.')
+
+      setFile(null)
+      setPreviewUrl(null)
+
       return false
     }
 
     setError(null)
-    setPreviewUrl(URL.createObjectURL(selectedFile)) // preview local
+
+    setPreviewUrl(URL.createObjectURL(selectedFile))
+
     return true
   }
 
   // SUBIR DOCUMENTO
   async function handleUpload() {
 
-    if (!file || loading) return
+  if (!file || loading) return
 
-    setLoading(true)
-    setError(null)
+  setLoading(true)
+  setError(null)
 
-    try {
+  try {
+    // PREPARAR ARCHIVO
 
-      // PREPARAR ARCHIVO
+    const formData = new FormData()
 
-      const formData = new FormData()
+    formData.append('file', file)
 
-      formData.append('file', file)
-
-      // SUBIR ARCHIVO FÍSICO
-
-      const uploadRes = await fetch(
-        '/api/upload',
-        {
-          method: 'POST',
-          body: formData,
-        }
-      )
-
-      const uploadData =
-        await uploadRes.json()
-
-      // DOCUMENTO DUPLICADO
-
-      if (
-        uploadRes.status === 409 &&
-        uploadData.code ===
-          'DOCUMENT_ALREADY_EXISTS'
-      ) {
-
-        await Swal.fire({
-          icon: 'warning',
-          iconColor: '#f59e0b',
-
-          title: 'Documento ya cargado',
-
-          text:
-            `Ya tienes un documento llamado "${file.name}" registrado en tu cuenta. Puedes utilizar el existente o cambiar el nombre del archivo para subirlo.`,
-
-          confirmButtonText: 'Entendido',
-
-          confirmButtonColor: '#3b82f6',
-        })
-
-        return
+    // SUBIR Y REGISTRAR DOCUMENTO
+    const response = await fetch(
+      '/api/upload',
+      {
+        method: 'POST',
+        body: formData,
       }
+    )
 
-      // ERROR AL SUBIR
+    const result = await response.json()
 
-      if (!uploadRes.ok) {
-
-        throw new Error(
-          uploadData.error ||
-          'No fue posible cargar el archivo PDF.'
-        )
-
-      }
-
-      // REGISTRAR DOCUMENTO
-
-      const saveRes = await fetch(
-        '/api/documents',
-        {
-          method: 'POST',
-
-          headers: {
-            'Content-Type':
-              'application/json',
-          },
-
-          body: JSON.stringify({
-            name: file.name,
-            fileUrl: uploadData.url,
-          }),
-        }
-      )
-
-      const saveData =
-        await saveRes.json()
-
-      // DUPLICADO AL REGISTRAR
-
-      if (
-        saveRes.status === 409 &&
-        saveData.code ===
-          'DOCUMENT_ALREADY_EXISTS'
-      ) {
-
-        await Swal.fire({
-          icon: 'warning',
-          iconColor: '#f59e0b',
-
-          title: 'Documento ya registrado',
-
-          text:
-            `El documento "${file.name}" ya existe en tu cuenta. No es necesario volver a cargarlo.`,
-
-          confirmButtonText: 'Entendido',
-
-          confirmButtonColor: '#3b82f6',
-        })
-
-        return
-      }
-
-      // ERROR AL REGISTRAR
-
-      if (!saveRes.ok) {
-
-        throw new Error(
-          saveData.error ||
-          'No fue posible registrar el documento.'
-        )
-
-      }
-
-      // CARGA EXITOSA
-
-      await toast.fire({
-        icon: 'success',
-        iconColor: '#22c55e',
-
-        title:
-          'Documento subido correctamente',
-      })
-
-      // LIMPIAR FORMULARIO
-
-      setFile(null)
-      setPreviewUrl(null)
-      setError(null)
-
-    } catch (error) {
-
-      console.error(
-        'ERROR SUBIENDO DOCUMENTO:',
-        error
-      )
-
+    // DOCUMENTO DUPLICADO
+    if (
+      response.status === 409 &&
+      result.code === 'DOCUMENT_ALREADY_EXISTS'
+    ) {
       await Swal.fire({
-        icon: 'error',
-        iconColor: '#ef4444',
+        icon: 'warning',
+        iconColor: '#f59e0b',
 
-        title:
-          'No fue posible subir el documento',
+        title: 'Documento ya cargado',
 
-        text:
-          error instanceof Error
-            ? error.message
-            : 'Ocurrió un error inesperado.',
+        text: `Ya tienes un documento llamado "${file.name}" registrado en tu cuenta. Puedes utilizar el existente o cambiar el nombre del archivo.`,
 
-        confirmButtonText:
-          'Entendido',
-
-        confirmButtonColor:
-          '#3b82f6',
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#3b82f6',
       })
 
-    } finally {
-
-      setLoading(false)
-
+      return
     }
 
+    if (!response.ok) {
+      throw new Error(
+        result.error ||
+        'No fue posible cargar el documento.'
+      )
+    }
+
+    await toast.fire({
+      icon: 'success',
+      iconColor: '#22c55e',
+      title: 'Documento subido correctamente',
+    })
+
+    // LIMPIAR FORMULARIO
+
+    setFile(null)
+    setPreviewUrl(null)
+    setError(null)
+
+  } catch (error) {
+
+    console.error(
+      'ERROR SUBIENDO DOCUMENTO:',
+      error
+    )
+
+    await Swal.fire({
+      icon: 'error',
+      iconColor: '#ef4444',
+
+      title: 'Error al subir documento',
+
+      text:
+        error instanceof Error
+          ? error.message
+          : 'Ocurrió un error inesperado.',
+
+      confirmButtonText: 'Entendido',
+      confirmButtonColor: '#3b82f6',
+    })
+
+  } finally {
+    setLoading(false)
   }
+}
 
   return (
     <div className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
@@ -298,8 +260,8 @@ export default function UploadPage() {
         )}
 
         {/* INFO */}
-        <p className="text-xs text-gray-400 mt-2 text-center">
-          Formato admitido: PDF
+        <p className="text-xs text-gray-500 mt-2 text-center">
+          Formato admitido: PDF. Tamaño máximo: 20 MB.
         </p>
 
         {/* BOTÓN */}

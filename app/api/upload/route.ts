@@ -1,16 +1,28 @@
 import path from 'path'
-import { prisma } from '@/lib/db'
 import { randomUUID } from 'crypto'
-import { authOptions } from '@/lib/auth'
+import { mkdir, writeFile, unlink } from 'fs/promises'
+
+import { Prisma } from '@prisma/client'
 import { getServerSession } from 'next-auth'
-import { writeFile, mkdir } from 'fs/promises'
+
+import { prisma } from '@/lib/db'
+import { authOptions } from '@/lib/auth'
+import { emitDashboardUpdated } from '@/lib/socket-emitter'
 
 export const runtime = 'nodejs'
 
+const MAX_FILE_SIZE = 20 * 1024 * 1024
+
 export async function POST(req: Request) {
+  let savedFilePath: string | null = null
+
   try {
-    
-    const session = await getServerSession(authOptions)
+    // =====================================
+    // 1. VALIDAR SESIÓN
+    // =====================================
+
+    const session =
+      await getServerSession(authOptions)
 
     if (!session?.user?.email) {
       return Response.json(
@@ -22,7 +34,11 @@ export async function POST(req: Request) {
         }
       )
     }
- 
+
+    // =====================================
+    // 2. IDENTIFICAR USUARIO
+    // =====================================
+
     const user = await prisma.user.findUnique({
       where: {
         email: session.user.email,
@@ -30,41 +46,84 @@ export async function POST(req: Request) {
 
       select: {
         id: true,
+        active: true,
       },
     })
 
-    if (!user) {
+    if (!user || !user.active) {
       return Response.json(
         {
-          error: 'Usuario no encontrado',
+          error: 'Usuario no disponible',
         },
         {
-          status: 404,
+          status: 403,
         }
       )
     }
 
-    // RECIBIR ARCHIVO
-    const data = await req.formData()
+    // =====================================
+    // 3. RECIBIR ARCHIVO
+    // =====================================
 
-    const file = data.get('file')
-    
+    const formData = await req.formData()
+
+    const file = formData.get('file')
+
     if (!(file instanceof File)) {
-          return Response.json(
-            {
-              error: 'No se recibió un archivo válido.',
-            },
-            {
-              status: 400,
-            }
-          )
+      return Response.json(
+        {
+          error: 'No se recibió un archivo válido.',
+        },
+        {
+          status: 400,
         }
-    
+      )
+    }
+
+    // =====================================
+    // 4. VALIDAR NOMBRE Y TAMAÑO
+    // =====================================
+
+    const originalName = file.name.trim()
+
+    if (
+      !originalName ||
+      !originalName.toLowerCase().endsWith('.pdf')
+    ) {
+      return Response.json(
+        {
+          error: 'Solo se permiten archivos PDF.',
+        },
+        {
+          status: 400,
+        }
+      )
+    }
+
+    if (
+      file.size === 0 ||
+      file.size > MAX_FILE_SIZE
+    ) {
+      return Response.json(
+        {
+          error:
+            'El archivo debe tener un tamaño máximo de 20 MB.',
+        },
+        {
+          status: 400,
+        }
+      )
+    }
+
+    // =====================================
+    // 5. COMPROBAR DUPLICADOS
+    // =====================================
+
     const existingDocument =
       await prisma.document.findFirst({
         where: {
           ownerId: user.id,
-          name: file.name,
+          name: originalName,
         },
 
         select: {
@@ -83,16 +142,23 @@ export async function POST(req: Request) {
           status: 409,
         }
       )
-    }    
+    }
 
-    // VALIDAR ARCHIVO
+    // =====================================
+    // 6. VALIDAR CONTENIDO PDF
+    // =====================================
+
+    const bytes = await file.arrayBuffer()
+
+    const buffer = Buffer.from(bytes)
+
     if (
-      file.size === 0 ||
-      !file.name.toLowerCase().endsWith('.pdf')
+      buffer.subarray(0, 5).toString() !== '%PDF-'
     ) {
       return Response.json(
         {
-          error: 'Debes seleccionar un PDF válido.',
+          error:
+            'El archivo no tiene un formato PDF válido.',
         },
         {
           status: 400,
@@ -100,10 +166,12 @@ export async function POST(req: Request) {
       )
     }
 
-    // GENERAR NOMBRE ÚNICO
+    // =====================================
+    // 7. GENERAR NOMBRE FÍSICO ÚNICO
+    // =====================================
+
     const uniqueName = `${randomUUID()}.pdf`
 
-    // PREPARAR DIRECTORIO
     const uploadDirectory = path.join(
       process.cwd(),
       'public',
@@ -114,46 +182,116 @@ export async function POST(req: Request) {
       recursive: true,
     })
 
-    // GUARDAR PDF
-    const bytes = await file.arrayBuffer()
-    const buffer = Buffer.from(bytes)
-
-    // Validación básica del encabezado PDF
-    if (
-      buffer.subarray(0, 5).toString() !== '%PDF-'
-    ) {
-      return Response.json(
-        {
-          error: 'El archivo no tiene un formato PDF válido.',
-        },
-        {
-          status: 400,
-        }
-      )
-    }
-
     const filePath = path.join(
       uploadDirectory,
       uniqueName
     )
 
+    const fileUrl = `/uploads/${uniqueName}`
+
+    // =====================================
+    // 8. GUARDAR PDF FÍSICO
+    // =====================================
+
     await writeFile(filePath, buffer, {
       flag: 'wx',
     })
 
-    // DEVOLVER URL
+    savedFilePath = filePath
 
-    return Response.json({
-      url: `/uploads/${uniqueName}`,
-      originalName: file.name,
+    // =====================================
+    // 9. REGISTRAR DOCUMENTO
+    // =====================================
+
+    const document = await prisma.document.create({
+      data: {
+        name: originalName,
+        fileUrl,
+        ownerId: user.id,
+      },
     })
 
-  } catch (error) {
-    console.error('ERROR UPLOAD:', error)
+    // Ya existe el registro en MySQL.
+    // No debemos borrar este archivo.
+    savedFilePath = null
+
+    // =====================================
+    // 10. NOTIFICAR DASHBOARD
+    // =====================================
+
+    try {
+      emitDashboardUpdated()
+    } catch (error) {
+      console.error(
+        'No fue posible emitir actualización:',
+        error
+      )
+    }
+
+    // =====================================
+    // 11. RESPUESTA EXITOSA
+    // =====================================
 
     return Response.json(
       {
-        error: 'No fue posible cargar el documento.',
+        ok: true,
+        document: {
+          id: document.id,
+          name: document.name,
+          fileUrl: document.fileUrl,
+        },
+      },
+      {
+        status: 201,
+      }
+    )
+
+  } catch (error) {
+
+    // =====================================
+    // 12. LIMPIEZA COMPENSATORIA
+    // =====================================
+
+    if (savedFilePath) {
+      try {
+        await unlink(savedFilePath)
+      } catch (cleanupError) {
+        console.error(
+          'ERROR LIMPIANDO PDF:',
+          cleanupError
+        )
+      }
+    }
+
+    // =====================================
+    // 13. DUPLICADO POR RESTRICCIÓN ÚNICA
+    // =====================================
+
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
+      return Response.json(
+        {
+          error:
+            'Ya tienes un documento con este nombre.',
+          code: 'DOCUMENT_ALREADY_EXISTS',
+        },
+        {
+          status: 409,
+        }
+      )
+    }
+
+    console.error(
+      'ERROR CARGANDO DOCUMENTO:',
+      error
+    )
+
+    return Response.json(
+      {
+        error:
+          'No fue posible cargar el documento.',
       },
       {
         status: 500,
