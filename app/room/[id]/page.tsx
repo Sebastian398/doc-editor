@@ -58,6 +58,24 @@ export default function RoomPage({
   const containerRef = useRef<HTMLDivElement>(null)
   const {data: session, status,} = useSession()
   const [saving, setSaving] = useState(false)
+  // CONTROL DE AUTOGUARDADO
+
+  const lastSavedValuesRef = useRef('')
+
+  const valuesRef =
+    useRef<Record<string, string>>({})
+
+  const savePromiseRef =
+    useRef<Promise<void> | null>(null)
+
+  const autoSaveTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const autoSaveStatusTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const finishingRef = useRef(false)  
+
   const [autoSaveStatus, setAutoSaveStatus] =
   useState<
     'idle' |
@@ -71,14 +89,14 @@ export default function RoomPage({
     height: 1,
   })
   const [pagesInfo, setPagesInfo] = useState<
-  {
-    pageNumber: number
-    pdfWidth: number
-    pdfHeight: number
-    renderWidth: number
-    renderHeight: number
-  }[]
->([])
+    {
+      pageNumber: number
+      pdfWidth: number
+      pdfHeight: number
+      renderWidth: number
+      renderHeight: number
+    }[]
+  >([])
 
   async function loadRoom() {
 
@@ -113,7 +131,14 @@ export default function RoomPage({
         }
       )
 
+      valuesRef.current = initialValues
+
       setValues(initialValues)
+
+      // Registrar los valores recibidos del servidor
+      lastSavedValuesRef.current = JSON.stringify(initialValues)
+
+      setAutoSaveStatus('idle')
 
       return json
 
@@ -236,18 +261,17 @@ export default function RoomPage({
       }
     ) {
 
-      setValues((prev) => ({
-        ...prev,
-        [payload.fieldId]:
-          payload.value,
-      }))
+      const updatedValues = {
+        ...valuesRef.current,
+        [payload.fieldId]: payload.value,
+      }
 
+      valuesRef.current = updatedValues
+
+      setValues(updatedValues)
     }
 
-    socket.on(
-      'field-updated',
-      handleFieldUpdated
-    )
+    socket.on('field-updated', handleFieldUpdated)
 
     return () => {
 
@@ -307,7 +331,12 @@ export default function RoomPage({
           }
         )
 
+        valuesRef.current = updatedValues
+
         setValues(updatedValues)
+
+        lastSavedValuesRef.current =
+          JSON.stringify(updatedValues)
 
         setAutoSaveStatus('idle')
 
@@ -342,10 +371,14 @@ export default function RoomPage({
 
   
   function handleChange(fieldId: string, value: string) {
-    setValues((prev) => ({
-      ...prev,
+    const updatedValues = {
+      ...valuesRef.current,
       [fieldId]: value,
-    }))
+    }
+
+    valuesRef.current = updatedValues
+
+    setValues(updatedValues)
     if (data) {
 
       socket.emit(
@@ -367,14 +400,19 @@ export default function RoomPage({
   }
 
   function handleSaveSignature(base64: string) {
+
     if (!activeField) return
 
-    setValues((prev) => ({
-      ...prev,
+    const updatedValues = {
+      ...valuesRef.current,
       [activeField]: base64,
-    }))
-    if (data && activeField) {
+    }
 
+    valuesRef.current = updatedValues
+
+    setValues(updatedValues)
+
+    if (data) {
       socket.emit(
         'field-updated',
         {
@@ -429,38 +467,92 @@ export default function RoomPage({
       setSaving(false)
       return
     }
-    const responses = Object.entries(values).map(
-      ([fieldId, value]) => ({
-        fieldId,
-        value,
-        roomId: data.id,
-      })
-    )
+    // =====================================
+    // BLOQUEAR NUEVOS AUTOGUARDADOS
+    // =====================================
+
+    finishingRef.current = true
+
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current)
+    }
+
+    if (autoSaveStatusTimerRef.current) {
+      clearTimeout(autoSaveStatusTimerRef.current)
+    }
 
     try {
-    const res = await fetch('/api/responses', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ responses }),
-    })
 
-    if (!res.ok) {
-      throw new Error()
-    }
-    
-    const completeRes =
-      await fetch(
+      // =====================================
+      // 1. ESPERAR AUTOGUARDADO ANTERIOR
+      // =====================================
+
+      if (savePromiseRef.current) {
+        await savePromiseRef.current
+      }
+
+      // =====================================
+      // 2. PREPARAR RESPUESTAS DEFINITIVAS
+      // =====================================
+
+      const finalResponses =
+        Object.entries(valuesRef.current).map(
+          ([fieldId, value]) => ({
+            fieldId,
+            value,
+            roomId: data.id,
+          })
+        )
+
+      // =====================================
+      // 3. GUARDAR RESPUESTAS DEFINITIVAS
+      // =====================================
+
+      const res = await fetch('/api/responses', {
+        method: 'POST',
+
+        headers: {
+          'Content-Type': 'application/json',
+        },
+
+        body: JSON.stringify({
+          responses: finalResponses,
+        }),
+      })
+
+      if (!res.ok) {
+        throw new Error(
+          'No fue posible guardar las respuestas finales.'
+        )
+      }
+
+      // =====================================
+      // 4. FINALIZAR SALA
+      // =====================================
+
+      const completeRes = await fetch(
         `/api/room/${data.id}/complete`,
         {
           method: 'POST',
         }
       )
 
-    if (!completeRes.ok) {
-      throw new Error()
-    }
-    
+      if (!completeRes.ok) {
+        throw new Error(
+          'No fue posible finalizar el documento.'
+        )
+      }
+        
     await loadRoom()
+    // Cancelar autoguardado pendiente
+    if (autoSaveTimerRef.current) {
+      clearTimeout(
+        autoSaveTimerRef.current
+      )
+    }
+
+    setAutoSaveStatus('idle')
+
     localStorage.removeItem(`room-${data.id}`)
     
     await Swal.fire({
@@ -479,92 +571,154 @@ export default function RoomPage({
       confirmButtonColor: '#3b82f6',
     })
   } finally {
-
+    finishingRef.current = false
     setSaving(false)
   }
 }
 
-async function autoSave() {
+// =====================================
+// GUARDADO CENTRALIZADO DEFINITIVO
+// =====================================
 
-  if (!data) return
+async function saveResponses(
+  roomId: string
+): Promise<void> {
 
-  if (data.isCompleted) return
+  while (true) {
 
-  if (saving) return
+    // Esperar cualquier guardado anterior.
+    if (savePromiseRef.current) {
+      await savePromiseRef.current
+      continue
+    }
 
-  setAutoSaveStatus('saving')
+    const snapshot =
+      JSON.stringify(valuesRef.current)
 
-  const responses =
-    Object.entries(values).map(
-      ([fieldId, value]) => ({
-        fieldId,
-        value,
-        roomId: data.id,
-      })
-    )
+    if (
+      snapshot === lastSavedValuesRef.current
+    ) {
+      return
+    }
 
-  try {
+    const snapshotValues =
+      JSON.parse(snapshot) as Record<string, string>
 
-    await fetch(
-      '/api/responses',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type':
-            'application/json'
-        },
-        body: JSON.stringify({
-          responses
+    const responses =
+      Object.entries(snapshotValues).map(
+        ([fieldId, value]) => ({
+          fieldId,
+          value,
+          roomId,
         })
+      )
+
+    setAutoSaveStatus('saving')
+
+    const task = (async () => {
+
+      const response = await fetch(
+        '/api/responses',
+        {
+          method: 'POST',
+
+          headers: {
+            'Content-Type':
+              'application/json',
+          },
+
+          body: JSON.stringify({
+            responses,
+          }),
+        }
+      )
+
+      if (!response.ok) {
+        throw new Error(
+          'No fue posible guardar las respuestas.'
+        )
       }
-    )
-    setAutoSaveStatus('saved')
-    setTimeout(() => {
+
+      lastSavedValuesRef.current = snapshot
+
+    })()
+
+    savePromiseRef.current = task
+
+    try {
+      await task
+    } finally {
+      if (savePromiseRef.current === task) {
+        savePromiseRef.current = null
+      }
+    }
+
+    // Si cambiaron los valores durante la solicitud,
+    // el bucle enviará una nueva versión.
+  }
+}
+
+// =====================================
+// AUTOGUARDADO CON DEBOUNCE
+// =====================================
+
+useEffect(() => {
+
+  if (!data?.id) return
+  if (data.isCompleted) return
+  if (saving) return
+  if (finishingRef.current) return
+
+  const snapshot =
+    JSON.stringify(values)
+
+  if (
+    snapshot === lastSavedValuesRef.current
+  ) {
+    return
+  }
+
+  const timeout = setTimeout(async () => {
+
+    try {
+
+      await saveResponses(data.id)
+
+      if (!finishingRef.current) {
+
+        setAutoSaveStatus('saved')
+
+        if (autoSaveStatusTimerRef.current) {
+          clearTimeout(
+            autoSaveStatusTimerRef.current
+          )
+        }
+
+        autoSaveStatusTimerRef.current =
+          setTimeout(() => {
+            setAutoSaveStatus('idle')
+          }, 5000)
+      }
+
+    } catch (error) {
+
+      console.error(
+        'ERROR EN AUTOGUARDADO:',
+        error
+      )
 
       setAutoSaveStatus('idle')
 
-    }, 5000)
-
-  } catch (err) {
-
-    console.error(err)
-
-    Swal.fire({
-      toast: true,
-      position: 'bottom-end',
-      icon: 'error',
-      title: 'No fue posible guardar automáticamente',
-      showConfirmButton: false,
-      timer: 4000,
-      timerProgressBar: true,
-    })
-
-  }
-
-}
-
-useEffect(() => {
-
-  if (!data) return
-
-  localStorage.setItem(
-    `room-${data.id}`,
-    JSON.stringify(values)
-  )
-
-}, [values, data])
-
-useEffect(() => {
-
-  if (!data) return
-
-  if (data.isCompleted) return
-
-  if (saving) return
-
-  const timeout = setTimeout(() => {
-
-    autoSave()
+      Swal.fire({
+        toast: true,
+        position: 'bottom-end',
+        icon: 'error',
+        title:
+          'No fue posible guardar automáticamente',
+        showConfirmButton: false,
+        timer: 4000,
+      })
+    }
 
   }, 3000)
 
@@ -576,6 +730,30 @@ useEffect(() => {
   data?.isCompleted,
   saving,
 ])
+
+// =====================================
+// LIMPIEZA DE TEMPORIZADORES
+// =====================================
+
+useEffect(() => {
+
+  return () => {
+
+    if (autoSaveTimerRef.current) {
+      clearTimeout(
+        autoSaveTimerRef.current
+      )
+    }
+
+    if (autoSaveStatusTimerRef.current) {
+      clearTimeout(
+        autoSaveStatusTimerRef.current
+      )
+    }
+
+  }
+
+}, [])
 
   if (loading) {
     return (
