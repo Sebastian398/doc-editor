@@ -124,7 +124,7 @@ export default function CertificatePage({
     <div className="min-h-screen bg-gray-100 p-8 text-gray-800">
       <div className="max-w-4xl mx-auto bg-white rounded-xl shadow p-8">
         <h1 className="text-4xl font-bold text-center mb-8">
-          Certificado de completado
+          Certificado de verificación de documento digital
         </h1>
         <div className="flex gap-4 mb-8">
           <a
@@ -251,6 +251,61 @@ export default function CertificatePage({
               )
             }
           </div>
+
+          {/* RESULTADOS DE VERIFICACIÓN */}
+            <div className="border rounded-xl p-5 bg-gray-50">
+
+              <h2 className="font-bold text-lg mb-4">
+                Verificación de integridad
+              </h2>
+
+              <div className="space-y-3 text-sm">
+
+                <div className="flex justify-between gap-4">
+                  <span>Integridad del documento</span>
+
+                  <span className={
+                    certificate.documentHashMatch
+                      ? 'text-green-600 font-semibold'
+                      : 'text-red-600 font-semibold'
+                  }>
+                    {certificate.documentHashMatch
+                      ? 'Correcta'
+                      : 'No confirmada'}
+                  </span>
+                </div>
+
+                <div className="flex justify-between gap-4">
+                  <span>Integridad de respuestas</span>
+
+                  <span className={
+                    certificate.responseHashMatch
+                      ? 'text-green-600 font-semibold'
+                      : 'text-red-600 font-semibold'
+                  }>
+                    {certificate.responseHashMatch
+                      ? 'Correcta'
+                      : 'No confirmada'}
+                  </span>
+                </div>
+
+                <div className="flex justify-between gap-4">
+                  <span>Estado de sala</span>
+
+                  <span className={
+                    certificate.roomCompleted
+                      ? 'text-green-600 font-semibold'
+                      : 'text-red-600 font-semibold'
+                  }>
+                    {certificate.roomCompleted
+                      ? 'Finalizada'
+                      : 'No finalizada'}
+                  </span>
+                </div>
+
+              </div>
+            </div>
+
           <div>
             <h2 className="font-bold mb-2">
               Hash del documento
@@ -365,6 +420,55 @@ export default function CertificatePage({
             </div>
           </div>
         </div>
+      
+        {/* AVISO LEGAL */}
+        <section className="mt-10 border-t border-gray-200 pt-6">
+
+          <h2 className="text-lg font-bold text-gray-800 mb-4">
+            Aviso legal
+          </h2>
+
+          <div className="text-sm text-gray-600 leading-relaxed space-y-3">
+
+            <p>
+              Este certificado registra la finalización del
+              documento dentro de Doc-Editor.
+            </p>
+
+            <p>
+              La integridad del documento y sus respuestas
+              se comprueba mediante comparaciones
+              criptográficas SHA-256.
+            </p>
+
+            <p>
+              Si los datos actuales no coinciden con los
+              hashes registrados, la verificación de
+              integridad fallará.
+            </p>
+
+            <p>
+              Este certificado no sustituye por sí solo
+              una firma digital certificada.
+            </p>
+
+          </div>
+
+        </section>
+
+        {/* PIE DE PÁGINA */}
+        <footer className="mt-8 border-t border-gray-200 pt-5">
+
+          <p className="text-xs text-gray-500 text-center">
+            Certificado generado automáticamente por Doc-Editor.
+          </p>
+
+          <p className="text-xs text-gray-500 text-center mt-2">
+            Verifique su integridad mediante el código QR
+            o el enlace de validación incluido.
+          </p>
+
+        </footer>
       </div>
     </div>
   )

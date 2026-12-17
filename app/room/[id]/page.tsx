@@ -677,22 +677,29 @@ useEffect(() => {
 
         {data.isCompleted ? (
 
-          <span
+          <button
+            type="button"
+            onClick={() => {
+              router.push(`/certificate/${data.id}`)
+            }}
             className="
               inline-flex
               items-center
               justify-center
-              bg-green-100
-              text-green-700
+              bg-blue-200
+              text-blue-600
               px-3
+              sm:px-4
               py-2
               rounded-lg
               text-sm
               font-semibold
+              hover:bg-blue-300
+              transition
             "
           >
-            ✓ Documento finalizado
-          </span>
+            Ver certificado
+          </button>
         ) : (
           <button
             type="button"
@@ -702,20 +709,20 @@ useEffect(() => {
               flex
               items-center
               justify-center
-              bg-green-500
-              text-white
+              bg-green-200
+              text-green-600
               px-3
               sm:px-4
               py-2
               rounded-lg
-              hover:bg-green-600
+              hover:bg-green-300
               transition
               disabled:opacity-50
             "
           >
             {saving
               ? 'Finalizando...'
-              : 'Guardar documento'}
+              : 'Finalizar documento'}
           </button>
         )}
       </div>
