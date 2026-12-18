@@ -44,37 +44,151 @@ export async function GET(
 // DELETE
 export async function DELETE(
   req: Request,
-  { params }: { params: Promise<{ id: string }> }
+  {
+    params,
+  }: {
+    params: Promise<{ id: string }>
+  }
 ) {
   try {
-    const { id } = await params
     const session = await getServerSession(authOptions)
-    if (
-      !session?.user ||
-      (
-        session.user.role !== 'ADMIN' &&
-        session.user.role !== 'MANAGER'
-      )
-    ) {
+
+    if (!session?.user?.id) {
       return Response.json(
         {
           error: 'No autorizado',
+        },
+        {
+          status: 401,
+        }
+      )
+    }
+
+    // VALIDAR ROL
+    const role = session.user.role
+
+    if (
+      role !== 'ADMIN' &&
+      role !== 'MANAGER'
+    ) {
+      return Response.json(
+        {
+          error:
+            'No tienes permisos para eliminar salas.',
         },
         {
           status: 403,
         }
       )
     }
-    await prisma.room.delete({
-      where: { id },
+
+    const { id } = await params
+
+    // CONSULTAR SALA
+
+    const room = await prisma.room.findUnique({
+      where: {
+        id,
+      },
+
+      include: {
+        document: {
+          select: {
+            ownerId: true,
+          },
+        },
+
+        certificate: {
+          select: {
+            id: true,
+          },
+        },
+
+        _count: {
+          select: {
+            signatures: true,
+          },
+        },
+      },
     })
+
+    if (!room) {
+      return Response.json(
+        {
+          error: 'Sala no encontrada',
+        },
+        {
+          status: 404,
+        }
+      )
+    }
+
+    // VALIDAR PROPIETARIO
+    const isAdmin =
+      role === 'ADMIN'
+
+    const isOwner =
+      room.document.ownerId ===
+      session.user.id
+
+    if (!isAdmin && !isOwner) {
+      return Response.json(
+        {
+          error:
+            'No puedes eliminar una sala que pertenece a otro usuario.',
+        },
+        {
+          status: 403,
+        }
+      )
+    }
+
+    // PROTEGER EVIDENCIA DOCUMENTAL
+    if (
+      room.isCompleted ||
+      room.certificate ||
+      room._count.signatures > 0
+    ) {
+      return Response.json(
+        {
+          error:
+            'Esta sala contiene evidencia documental y no puede eliminarse.',
+        },
+        {
+          status: 409,
+        }
+      )
+    }
+
+    await prisma.room.delete({
+      where: {
+        id,
+      },
+    })
+
+    // NOTIFICAR CAMBIOS
     emitDashboardUpdated()
     emitRoomUpdated(id)
     emitFlowUpdated()
 
-    return Response.json({ success: true })
+    return Response.json({
+      success: true,
+    })
+
   } catch (error) {
-    console.error(error)
-    return new Response('Error eliminando sala', { status: 500 })
+    console.error(
+      'ERROR ELIMINANDO SALA:',
+      error
+    )
+
+    return Response.json(
+      {
+        error:
+          'No fue posible eliminar la sala.',
+      },
+      {
+        status: 500,
+      }
+    )
   }
 }

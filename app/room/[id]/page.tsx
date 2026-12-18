@@ -99,55 +99,123 @@ export default function RoomPage({
   >([])
 
   async function loadRoom() {
-
     try {
-
       const { id } = await params
-      
+
       setRoomLink(id)
 
-      const res = await fetch(`/api/room/${id}`)
-      if (!res.ok) {
-        throw new Error(
-          'Error cargando room'
-        )
-      }
-
-      const json = await res.json()
-
-      setData(json)
-
-      const initialValues: Record<string, string> = {}
-
-      json.responses.forEach(
-        (r: {
-          fieldId: string
-          value: string
-        }) => {
-
-          initialValues[r.fieldId] =
-            r.value
-
+      const res = await fetch(
+        `/api/room/${encodeURIComponent(id)}`,
+        {
+          cache: 'no-store',
         }
       )
 
+      if (!res.ok) {
+        let serverMessage = ''
+
+        try {
+          const result = await res.json()
+
+          serverMessage =
+            typeof result.error === 'string'
+              ? result.error
+              : ''
+        } catch {
+          // La API no devolvió JSON.
+        }
+
+        let title = 'No fue posible abrir el documento'
+
+        let message =
+          'Ocurrió un problema al cargar la sala. Inténtalo nuevamente.'
+
+        switch (res.status) {
+          case 401:
+            title = 'Sesión no autorizada'
+            message =
+              'Debes iniciar sesión para acceder al documento.'
+            break
+
+          case 403:
+            title = 'Acceso denegado'
+            message =
+              'No tienes permisos para acceder a esta sala.'
+            break
+
+          case 404:
+            title = 'Documento no encontrado'
+            message =
+              'La sala solicitada no existe o ya no está disponible.'
+            break
+
+          case 500:
+            title = 'Error del servidor'
+            message =
+              'No fue posible consultar el documento. Inténtalo nuevamente.'
+            break
+        }
+
+        console.error('ERROR CARGANDO SALA:', {
+          status: res.status,
+          roomLink: id,
+          serverMessage,
+        })
+
+        await Swal.fire({
+          icon: 'error',
+          title,
+          text: message,
+          confirmButtonText: 'Regresar',
+          confirmButtonColor: '#3b82f6',
+          allowOutsideClick: false,
+          allowEscapeKey: false,
+        })
+
+        router.back()
+
+        return null
+      }
+
+      const json: RoomData = await res.json()
+
+      const initialValues: Record<string, string> = {}
+
+      json.responses.forEach(response => {
+        initialValues[response.fieldId] =
+          response.value
+      })
+
       valuesRef.current = initialValues
 
+      lastSavedValuesRef.current =
+        JSON.stringify(initialValues)
+
       setValues(initialValues)
-
-      // Registrar los valores recibidos del servidor
-      lastSavedValuesRef.current = JSON.stringify(initialValues)
-
+      setData(json)
       setAutoSaveStatus('idle')
 
       return json
 
-    } catch (err) {
+    } catch (error) {
+      console.error(
+        'ERROR INESPERADO CARGANDO SALA:',
+        error
+      )
 
-      console.error(err)
+      await Swal.fire({
+        icon: 'error',
+        title: 'Error de conexión',
+        text:
+          'No fue posible comunicarse con el servidor. Comprueba tu conexión e inténtalo nuevamente.',
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#3b82f6',
+      })
 
+      return null
     }
   }
+
 
   useEffect(() => {
 
