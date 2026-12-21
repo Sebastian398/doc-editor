@@ -17,6 +17,8 @@ type DocumentType = {
   name: string
   fileUrl: string
   createdAt?: string
+  totalRooms: number
+  completedRooms: number
 }
 
 type RoomType = {
@@ -27,7 +29,9 @@ type RoomType = {
     | 'not_started'
     | 'pending'
     | 'completed'
+    | 'certified'
 
+  isCompleted: boolean
   totalFields: number
   answeredFields: number
 }
@@ -746,20 +750,31 @@ export default function Home() {
                 className="bg-white rounded-xl shadow-md p-5 hover:shadow-lg transition flex flex-col justify-between"
               >
                 <div>
-                  <div className="flex items-center gap-2 mb-3">
-                    <FileText size={20} className="text-gray-500" />
-                    <h2 className="font-semibold text-gray-800 truncate">
-                      {doc.name}
-                    </h2>
+                  <div className="flex items-start gap-2 mb-3">
+                    <FileText
+                      size={20}
+                      className="text-gray-500 mt-1 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-semibold text-gray-800 truncate">
+                        {doc.name}
+                      </h2>
+                      <p className="text-xs text-gray-500 mt-1">
+                        Salas completadas:
+
+                        <span className="font-semibold text-green-600 ml-1">
+                          {doc.completedRooms ?? 0}/
+                          {doc.totalRooms ?? 0}
+                        </span>
+                      </p>
+                    </div>
                   </div>
-                  
                   <div className="w-full h-40 border rounded-lg overflow-hidden bg-gray-50">
                     <div className="scale-[0.25] sm:scale-[0.30] lg:scale-[0.35] flex justify-center origin-top">
                       <MiniPDFViewer file={doc.fileUrl} preview/>
                     </div>
                   </div>
                 </div>
-
                 <div className="mt-4 flex flex-col gap-2">
 
                   {/* EDITAR */}
@@ -810,6 +825,22 @@ export default function Home() {
                         {`${window.location.origin}/room/${room.link}`}
                       </p>
                       <div className="flex justify-between items-center text-xs">
+
+                      {room.status === 'certified' && (
+                        <span
+                          className="
+                            px-2
+                            py-1
+                            rounded-full
+                            text-xs
+                            font-semibold
+                            bg-blue-100
+                            text-blue-700
+                          "
+                        >
+                        Certificada
+                        </span>
+                      )}
 
                       {room.status === 'completed' && (
                         <span className="px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700">
@@ -942,14 +973,11 @@ export default function Home() {
                     <Trash2 size={16} />
                     Eliminar
                   </button>
-
                 </div>
               </div>
             ))}
-
           </div>
         )}
-
       </main>
     </div>
   )

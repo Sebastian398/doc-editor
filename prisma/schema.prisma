@@ -54,6 +54,9 @@ model Room {
   roomSigners  RoomSigner[]
   certificate  CompletionCertificate?
   isCompleted  Boolean @default(false)
+  deletedAt DateTime?
+  deletedById String?
+  @@index([deletedAt])
 }
 
 model Response {

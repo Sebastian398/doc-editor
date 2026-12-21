@@ -162,8 +162,13 @@ export async function GET(
         | 'not_started'
         | 'pending'
         | 'completed'
+        | 'certified'
 
-      if (answeredFields === 0) {
+      if (room.isCompleted) {
+
+        status = 'certified'
+
+      } else if (answeredFields === 0) {
 
         status = 'not_started'
 
