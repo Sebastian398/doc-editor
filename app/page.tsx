@@ -1,6 +1,6 @@
 'use client'
 
-import {FileText, Plus, ExternalLink, Pencil, Trash2, Search} from 'lucide-react'
+import {FileText, ExternalLink, Pencil, Trash2, Search, Trophy, Activity} from 'lucide-react'
 import DocumentActivityChart from '@/components/DocumentActivityChart'
 import {useSession, signOut,} from 'next-auth/react'
 import { socket } from '@/lib/socket-client'
@@ -331,9 +331,11 @@ export default function Home() {
       allowOutsideClick: false,
 
       preConfirm: (value) => {
-        if (value.trim().toUpperCase() !== 'ELIMINAR') {
+
+        if (value !== 'ELIMINAR') {
+
           Swal.showValidationMessage(
-            'Debes escribir ELIMINAR para continuar.'
+            'Texto incorrecto. Debes escribir exactamente ELIMINAR, en mayúsculas y sin espacios.'
           )
 
           return false
@@ -472,7 +474,7 @@ export default function Home() {
 
       {/* HEADER */}
       <header className="sticky top-0 z-50 bg-slate-50 border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex flex-col gap-4">
 
           {/* FILA SUPERIOR */}
@@ -741,90 +743,187 @@ export default function Home() {
 
       {/* ESTADÍSTICAS DOCUMENTALES */}
       {!loading && (
-        <section className="max-w-6xl mx-auto px-3 sm:px-6 pt-6">
+        <section className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 pt-6">
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
 
             {/* TOTAL DOCUMENTOS */}
-            <div className="bg-white rounded-xl shadow p-3 sm:p-5 min-w-0 flex flex-col">
+            <div className="
+              bg-white
+              rounded-xl
+              shadow
+              p-3
+              sm:p-5
+              min-w-0
+              h-44
+              lg:h-72
+              flex
+              flex-col
+            ">
 
-              <div className="flex items-center gap-3 mb-4">
-                <div className="bg-blue-100 text-blue-600 p-3 rounded-xl">
-                  <FileText size={24} />
+              <div className="flex items-center gap-2 sm:gap-3">
+
+                <div className="bg-blue-100 text-blue-600 p-2 sm:p-3 rounded-xl shrink-0">
+                  <FileText size={22} />
                 </div>
 
-                <h2 className="text-sm font-semibold text-gray-600">
+                <h2 className="text-xs sm:text-sm font-semibold text-gray-700">
                   Total de documentos
                 </h2>
+
               </div>
 
-              <div className="flex flex-1 items-center justify-center">
-                <p className="text-4xl sm:text-5xl font-bold text-slate-800 text-center">
+              <div className="flex-1 flex items-center justify-center">
+
+                <p className="text-4xl sm:text-5xl font-bold text-slate-800">
                   {stats.totalDocuments}
                 </p>
+
               </div>
+
+              <p className="text-xs text-gray-400 text-center">
+                Documentos registrados
+              </p>
+
             </div>
 
             {/* TOP 3 */}
-            <div className="bg-white rounded-xl shadow p-3 sm:p-5 min-w-0">
+            <div className="
+              bg-white
+              rounded-xl
+              shadow
+              p-3
+              sm:p-5
+              min-w-0
+              h-44
+              lg:h-72
+              flex
+              flex-col
+            ">
 
-            <h2 className="font-semibold text-gray-800 mb-4">
-                Documentos más utilizados
-              </h2>
+              <div className="flex items-center gap-2 sm:gap-3 mb-4">
+
+                <div className="bg-amber-100 text-amber-600 p-2 sm:p-3 rounded-xl shrink-0">
+                  <Trophy size={22} />
+                </div>
+
+                <h2 className="text-xs sm:text-sm font-semibold text-gray-700">
+                  Documentos más utilizados
+                </h2>
+
+              </div>
 
               {stats.topDocuments.length === 0 ? (
-                <p className="text-sm text-gray-400">
-                Todavía no hay documentos registrados.
-                </p>
+
+                <div className="flex-1 flex flex-col items-center justify-center text-center">
+
+                  <FileText
+                    size={28}
+                    className="text-gray-300 mb-2"
+                  />
+
+                  <p className="text-xs sm:text-sm font-medium text-gray-600">
+                    Sin documentos con actividad
+                  </p>
+
+                  <p className="text-xs text-gray-400 mt-1">
+                    Crea salas para visualizar tu Top 3.
+                  </p>
+
+                </div>
+
               ) : (
-                <div className="space-y-3">
+
+                <div className="space-y-3 overflow-y-auto min-h-0">
+
                   {stats.topDocuments.map((doc, index) => (
-                  <div
+
+                    <div
                       key={doc.id}
-                      className="flex items-center justify-between gap-3"
-                  >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="text-sm font-bold text-blue-600">
+                      className="flex flex-col gap-1 border-b border-gray-100 pb-2 last:border-0"
+                    >
+
+                      <div className="flex items-center gap-2 min-w-0">
+
+                        <span className="text-xs font-bold text-blue-600 shrink-0">
                           #{index + 1}
                         </span>
 
-                        <span className="text-sm text-gray-700 truncate">
+                        <span
+                          className="text-xs sm:text-sm text-gray-700 truncate"
+                          title={doc.name}
+                        >
                           {doc.name}
                         </span>
+
                       </div>
 
-                      <span className="text-xs font-semibold text-gray-500 shrink-0">
-                        {doc.roomCount} salas
+                      <span className="text-xs text-gray-400 pl-5">
+                        {doc.roomCount} {doc.roomCount === 1 ? 'sala' : 'salas'}
                       </span>
+
                     </div>
+
                   ))}
+
                 </div>
+
               )}
+
             </div>
-          
 
             {/* GRÁFICA */}
-            <div className=" col-span-2 bg-white rounded-xl shadow p-3 sm:p-5 min-w-0">
-              <div className="mb-5">
-              <h2 className="text-lg font-semibold text-gray-800">
-                  Mi actividad
-                </h2>
-                <p className="text-sm text-gray-500 mt-1">
-                  Mi actividad a lo largo del mes
-                </p>
+            <div className="
+              col-span-2
+              bg-white
+              rounded-xl
+              shadow
+              p-3
+              sm:p-5
+              min-w-0
+              h-[340px]
+              lg:h-72
+              flex
+              flex-col
+            ">
+
+              <div className="flex items-center gap-3 mb-3 shrink-0">
+
+                <div className="bg-purple-100 text-purple-600 p-2 sm:p-3 rounded-xl shrink-0">
+                  <Activity size={22} />
+                </div>
+
+                <div className="min-w-0">
+
+                  <h2 className="text-sm font-semibold text-gray-800">
+                    Mi actividad
+                  </h2>
+
+                  <p className="text-xs text-gray-500 mt-1">
+                    Actividad registrada durante el mes
+                  </p>
+
+                </div>
+
               </div>
 
-              <DocumentActivityChart
-              data={stats.monthlyActivity}
-              />
+              <div className="flex-1 min-h-0 text-gray-600 min-w-0">
+
+                <DocumentActivityChart
+                  data={stats.monthlyActivity}
+                />
+
+              </div>
+
             </div>
+
           </div>
+
         </section>
       )}
-      
 
       {/* CONTENIDO */}
-      <main className="p-3 sm:p-6 max-w-6xl mx-auto w-full">
+      <main className="w-full max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 py-6">
 
         {/* LOADING */}
         {loading && (
@@ -860,9 +959,9 @@ export default function Home() {
 
             {/* DOCUMENTOS SKELETON */}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl-grid-cols-4 gap-4">
 
-              {[1, 2, 3, 4, 5, 6].map((item) => (
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((item) => (
 
                 <div
                   key={item}
@@ -951,12 +1050,23 @@ export default function Home() {
         )}
 
         {!loading && filteredDocs.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
 
             {filteredDocs.map((doc) => (
               <div
                 key={doc.id}
-                className="bg-white rounded-xl shadow-md p-5 hover:shadow-lg transition flex flex-col justify-between"
+                className="
+                  bg-white
+                  rounded-xl
+                  shadow-md
+                  p-5
+                  hover:shadow-lg
+                  transition
+                  flex
+                  flex-col
+                  justify-between
+                  min-w-0
+                "
               >
                 <div>
                   <div className="flex items-start gap-2 mb-3">

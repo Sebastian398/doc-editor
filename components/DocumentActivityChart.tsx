@@ -28,7 +28,7 @@ export default function DocumentActivityChart({
   data,
 }: Props) {
   return (
-    <div className="w-full h-72">
+  <div className="w-full h-56 lg:h-full min-h-0">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart
           data={data}

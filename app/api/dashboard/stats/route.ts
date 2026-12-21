@@ -35,9 +35,7 @@ function getBogotaDateParts(date: Date) {
 
 export async function GET() {
   try {
-    // =====================================
-    // 1. VALIDAR SESIÓN
-    // =====================================
+    // VALIDAR SESIÓN
 
     const session =
       await getServerSession(authOptions)
@@ -51,9 +49,7 @@ export async function GET() {
 
     const userId = session.user.id
 
-    // =====================================
-    // 2. MES ACTUAL EN BOGOTÁ
-    // =====================================
+    // MES ACTUAL EN BOGOTÁ
 
     const now = new Date()
 
@@ -74,9 +70,7 @@ export async function GET() {
       Date.UTC(year, month, 1, 5)
     )
 
-    // =====================================
-    // 3. CONSULTAR DATOS
-    // =====================================
+    // CONSULTAR DATOS
 
     const [
       documents,
@@ -155,16 +149,12 @@ export async function GET() {
       }),
     ])
 
-    // =====================================
-    // 4. TOTAL DE DOCUMENTOS
-    // =====================================
+    // TOTAL DE DOCUMENTOS
 
     const totalDocuments =
       documents.length
 
-    // =====================================
-    // 5. TOP 3 DOCUMENTOS
-    // =====================================
+    // TOP 3 DOCUMENTOS
 
     const topDocuments =
       documents.map(doc => ({
@@ -180,9 +170,7 @@ export async function GET() {
       )
       .slice(0, 3)
 
-    // =====================================
-    // 6. INICIALIZAR ACTIVIDAD
-    // =====================================
+    // INICIALIZAR ACTIVIDAD
 
     const monthlyActivity: ActivityDay[] =
       Array.from(
@@ -226,9 +214,7 @@ export async function GET() {
       activity.total++
     }
 
-    // =====================================
-    // 7. DOCUMENTOS CARGADOS
-    // =====================================
+    // DOCUMENTOS CARGADOS
 
     for (const doc of documents) {
       addActivity(
@@ -237,9 +223,7 @@ export async function GET() {
       )
     }
 
-    // =====================================
-    // 8. SALAS CREADAS Y FINALIZADAS
-    // =====================================
+    // SALAS CREADAS Y FINALIZADAS
 
     for (const room of rooms) {
       addActivity(
@@ -255,9 +239,7 @@ export async function GET() {
       }
     }
 
-    // =====================================
-    // 9. FLOWS CREADOS
-    // =====================================
+    // FLOWS CREADOS
 
     for (const flow of flows) {
       addActivity(
@@ -266,9 +248,7 @@ export async function GET() {
       )
     }
 
-    // =====================================
-    // 10. RESPUESTA
-    // =====================================
+    // RESPUESTA
 
     return Response.json({
       totalDocuments,
