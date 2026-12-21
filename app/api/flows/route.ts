@@ -121,6 +121,34 @@ export async function POST(req: Request) {
 
   }
 
+  // VALIDAR SALAS FINALIZADAS
+
+  const completedRooms = await prisma.room.findMany({
+    where: {
+      id: {
+        in: body.roomIds,
+      },
+      isCompleted: true,
+    },
+
+    select: {
+      id: true,
+    },
+  })
+
+  if (completedRooms.length > 0) {
+    return Response.json(
+      {
+        error:
+          'No puedes agregar salas finalizadas a un Flow.',
+        code: 'COMPLETED_ROOMS_NOT_ALLOWED',
+      },
+      {
+        status: 409,
+      }
+    )
+  }
+
   const flow = await prisma.flow.create({
     data: {
       name: body.name,

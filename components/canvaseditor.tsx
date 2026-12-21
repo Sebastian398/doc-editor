@@ -6,6 +6,7 @@ import Swal from 'sweetalert2'
 import type { TPointerEventInfo, TPointerEvent } from 'fabric'
 
 type FieldFromDB = {
+  id: string
   x: number
   y: number
   width: number
@@ -22,6 +23,7 @@ type FieldFromDB = {
 
 type FabricRectWithType = fabric.Rect & {
   fieldType?: 'text' | 'signature' | 'number'
+  fieldId?: string
 }
 
 type Props = {
@@ -157,51 +159,50 @@ useEffect(() => {
 
     data.fields.forEach((f) => {
 
- const pageInfo = pagesInfoRef.current.find(
-  p => p.pageNumber === (f.page || 1)
- )
+    const pageInfo = pagesInfoRef.current.find(
+      p => p.pageNumber === (f.page || 1)
+    )
 
- if (!pageInfo) return
+  if (!pageInfo) return
 
- const renderWidth =
- pageInfo.renderWidth
+  const renderWidth = pageInfo.renderWidth
 
- let accumulatedTop = 0
+  let accumulatedTop = 0
 
- for (const page of pagesInfoRef.current) {
-  if (page.pageNumber < (f.page || 1)) {
-   accumulatedTop += page.renderHeight
+  for (const page of pagesInfoRef.current) {
+    if (page.pageNumber < (f.page || 1)) {
+      accumulatedTop += page.renderHeight
+    }
   }
- }
 
- const x =
+  const x =
   (f.xRatio ?? 0) *
   renderWidth
 
- const y =
+  const y =
   accumulatedTop +
   (
    (f.yRatio ?? 0) *
    pageInfo.renderHeight
   )
 
- const width =
+  const width =
   (f.widthRatio ?? 0) *
   renderWidth
 
- const height =
+  const height =
   (f.heightRatio ?? 0) *
   pageInfo.renderHeight
 
- const rect = createRect(
-  x,
-  y,
-  width,
-  height,
-  f.type || 'text'
- )
-
- canvas.add(rect)
+  const rect = createRect(
+    x,
+    y,
+    width,
+    height,
+    f.type || 'text'
+  )
+  rect.fieldId = f.id
+  canvas.add(rect)
 
 })
 
@@ -264,24 +265,14 @@ useEffect(() => {
   }
 
   return {
+    id: o.fieldId,
     x: bounds.left,
     y: bounds.top,
-
     width: bounds.width,
     height: bounds.height,
-
-    xRatio:
-      bounds.left /
-      currentPageRenderWidth,
-
-    yRatio:
-      localY /
-      currentPageRenderHeight,
-
-    widthRatio:
-    (o.width! * o.scaleX!) /
-    currentPageRenderWidth,
-
+    xRatio: bounds.left / currentPageRenderWidth,
+    yRatio: localY / currentPageRenderHeight,
+    widthRatio: (o.width! * o.scaleX!) / currentPageRenderWidth,
     heightRatio:
     (o.height! * o.scaleY!) /
     currentPageRenderHeight,
@@ -298,19 +289,46 @@ useEffect(() => {
       o.fieldType || 'text',
   }
 })
-    await fetch('/api/fields', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ documentId, fields }),
-    })
+    const response = await fetch('/api/fields', {
+  method: 'POST',
 
-    if (showAlert) {
-      toast.fire({
-        icon: 'success',
-        iconColor: '#22c55e',
-        title: 'Campos guardados correctamente',
-      })
-    }
+  headers: {
+    'Content-Type': 'application/json',
+  },
+
+  body: JSON.stringify({
+    documentId,
+    fields,
+  }),
+})
+
+const result = await response.json()
+
+if (!response.ok) {
+  await Swal.fire({
+    icon: 'error',
+    iconColor: '#ef4444',
+
+    title: 'No fue posible guardar los campos',
+
+    text:
+      result.error ||
+      'Ocurrió un error al guardar la plantilla.',
+
+    confirmButtonText: 'Entendido',
+    confirmButtonColor: '#3b82f6',
+  })
+
+  return
+}
+
+if (showAlert) {
+  await toast.fire({
+    icon: 'success',
+    iconColor: '#22c55e',
+    title: 'Campos guardados correctamente',
+  })
+}
   }
 
   useEffect(() => {

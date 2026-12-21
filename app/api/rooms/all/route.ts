@@ -42,6 +42,7 @@ export async function GET() {
 
       occupied:
         room.flowItems.length > 0,
+        isCompleted: room.isCompleted,
     }))
   )
 }

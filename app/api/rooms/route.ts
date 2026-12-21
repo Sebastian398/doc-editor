@@ -1,71 +1,168 @@
-import { prisma } from '@/lib/db'
-import { emitDashboardUpdated, emitFlowUpdated, emitRoomUpdated } from '@/lib/socket-emitter'
 import fs from 'fs'
 import path from 'path'
+import { prisma } from '@/lib/db'
+import { randomUUID } from 'crypto'
 import {sha256} from '@/lib/crypto'
+import { authOptions } from '@/lib/auth'
+import { getServerSession } from 'next-auth'
+import { emitDashboardUpdated, emitFlowUpdated, emitRoomUpdated } from '@/lib/socket-emitter'
+
+export const runtime = 'nodejs'
 
 export async function POST(req: Request) {
-  const { documentId } = await req.json()
+  try {
+    // 1. Validar sesión
+    const session =
+      await getServerSession(authOptions)
 
-  // usa UUID como link
-  const link = crypto.randomUUID()
+    if (!session?.user?.id) {
+      return Response.json(
+        { error: 'No autorizado' },
+        { status: 401 }
+      )
+    }
 
-  const document = await prisma.document.findUnique({
-    where: {
-      id: documentId,
-    },
-  })
+    // 2. Validar rol
+    const role = session.user.role
 
-  if (!document) {
-    return new Response(
-      JSON.stringify({error: 'Documento no encontrado',}),
-      { status: 404 }  
+    if (
+      role !== 'ADMIN' &&
+      role !== 'MANAGER'
+    ) {
+      return Response.json(
+        {
+          error:
+            'No tienes permisos para crear salas.',
+        },
+        { status: 403 }
+      )
+    }
+
+    // 3. Validar documentId
+    const body = await req.json()
+
+    const documentId = body?.documentId
+
+    if (
+      typeof documentId !== 'string' ||
+      !documentId.trim()
+    ) {
+      return Response.json(
+        { error: 'documentId inválido' },
+        { status: 400 }
+      )
+    }
+
+    // 4. Consultar documento
+    const document =
+      await prisma.document.findUnique({
+        where: { id: documentId },
+
+        select: {
+          id: true,
+          ownerId: true,
+          fileUrl: true,
+        },
+      })
+
+    if (!document) {
+      return Response.json(
+        { error: 'Documento no encontrado' },
+        { status: 404 }
+      )
+    }
+
+    // 5. Autorizar propietario
+    const isAdmin = role === 'ADMIN'
+
+    const isOwner =
+      document.ownerId === session.user.id
+
+    if (!isAdmin && !isOwner) {
+      return Response.json(
+        {
+          error:
+            'No tienes permisos para crear salas de este documento.',
+        },
+        { status: 403 }
+      )
+    }
+
+    // 6. Validar ruta del PDF
+    const uploadsDirectory = path.resolve(
+      process.cwd(),
+      'public',
+      'uploads'
+    )
+
+    const relativePath =
+      document.fileUrl.replace(/^\/+/, '')
+
+    const filePath = path.resolve(
+      process.cwd(),
+      'public',
+      relativePath
+    )
+
+    if (
+      !filePath.startsWith(
+        uploadsDirectory + path.sep
+      )
+    ) {
+      return Response.json(
+        { error: 'Ruta de documento inválida' },
+        { status: 400 }
+      )
+    }
+
+    // 7. Leer PDF
+    let pdfBuffer: Buffer
+
+    try {
+      pdfBuffer = fs.readFileSync(filePath)
+    } catch {
+      return Response.json(
+        {
+          error:
+            'El archivo PDF no está disponible.',
+        },
+        { status: 404 }
+      )
+    }
+
+    // 8. Calcular hash
+    const documentHash =
+      sha256(pdfBuffer.toString('base64'))
+
+    // 9. Crear sala
+    const room = await prisma.room.create({
+      data: {
+        documentId,
+        link: randomUUID(),
+        documentHash,
+      },
+    })
+
+    // 10. Notificar cambios
+    emitDashboardUpdated()
+    emitRoomUpdated(room.id)
+    emitFlowUpdated()
+
+    return Response.json(room, {
+      status: 201,
+    })
+
+  } catch (error) {
+    console.error(
+      'ERROR CREANDO SALA:',
+      error
+    )
+
+    return Response.json(
+      {
+        error: 'No fue posible crear la sala.',
+      },
+      { status: 500 }
     )
   }
-  const filePath = path.join(
-    process.cwd(),
-    'public',
-    document.fileUrl
-  )
-
-  const pdfBuffer = fs.readFileSync(filePath)
-
-  const documentHash = sha256(pdfBuffer.toString('base64'))
-
-  const room = await prisma.room.create({
-    data: {
-      documentId,
-      link,
-      documentHash,
-    },
-  })
-  emitDashboardUpdated()
-  emitRoomUpdated(room.id)
-  emitFlowUpdated()
-  return new Response(JSON.stringify(room))
 }
-
-export async function GET(
-  req: Request,
-  { params }: { params: Promise<{ documentId: string }> }
-) {
-  const { documentId } = await params
-
-  const rooms = await prisma.room.findMany({
-    where: { documentId },
-    select: {
-      id: true,
-      link: true, 
-    },
-    orderBy: {
-      createdAt: 'desc',
-    },
-  })
-
-  return new Response(JSON.stringify(rooms), {
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  })
-}
-
