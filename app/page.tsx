@@ -1,6 +1,7 @@
 'use client'
 
 import {FileText, Plus, ExternalLink, Pencil, Trash2, Search} from 'lucide-react'
+import DocumentActivityChart from '@/components/DocumentActivityChart'
 import {useSession, signOut,} from 'next-auth/react'
 import { socket } from '@/lib/socket-client'
 import { useEffect, useState } from 'react'
@@ -36,6 +37,30 @@ type RoomType = {
   answeredFields: number
 }
 
+type DashboardStats = {
+  totalDocuments: number
+
+  topDocuments: {
+    id: string
+    name: string
+    roomCount: number
+  }[]
+
+  monthlyActivity: {
+    day: number
+    documents: number
+    roomsCreated: number
+    roomsCompleted: number
+    flows: number
+    total: number
+  }[]
+
+  period: {
+    year: number
+    month: number
+    timeZone: string
+  }
+}
 
 const MiniPDFViewer = dynamic(() => import('@/components/PDFViewer'), {
   ssr: false,
@@ -57,12 +82,18 @@ export default function Home() {
     'pending' |
     'not_started'
   >('all')
-  const [stats, setStats] = useState({
-    total: 0,
-    completed: 0,
-    pending: 0,
-    percentage: 0,
+  const [stats, setStats] =
+  useState<DashboardStats>({
+    totalDocuments: 0,
+    topDocuments: [],
+    monthlyActivity: [],
+    period: {
+      year: 0,
+      month: 0,
+      timeZone: 'America/Bogota',
+    },
   })
+  
   useEffect(() => {
 
     async function loadDashboard() {
@@ -251,53 +282,160 @@ export default function Home() {
 
   }
 }
-  async function handleDeleteRoom(documentId: string, roomId: string) {
+  async function handleDeleteRoom(
+  documentId: string,
+  room: RoomType
+) {
+  const isCertified = room.isCompleted
+
+  let confirmed = false
+
+  // =====================================
+  // SALA CERTIFICADA
+  // =====================================
+
+  if (isCertified) {
     const result = await Swal.fire({
-      title: '¿Eliminar sala?',
-      text: 'La sala y sus respuestas serán eliminadas.',
       icon: 'warning',
-      iconColor: '#5284f1',
+      iconColor: '#f59e0b',
+
+      title: 'Mover sala certificada a la papelera',
+
+      html: `
+        <p class="mb-3">
+          Esta sala contiene información certificada.
+        </p>
+
+        <p class="mb-3">
+          Sus respuestas, firmas y certificado
+          se conservarán temporalmente para
+          permitir su recuperación.
+        </p>
+
+        <p class="font-semibold mb-3">
+          Escribe ELIMINAR para confirmar:
+        </p>
+      `,
+
+      input: 'text',
+      inputPlaceholder: 'ELIMINAR',
+
       showCancelButton: true,
-      confirmButtonText: 'Eliminar',
+
+      confirmButtonText: 'Mover a papelera',
       cancelButtonText: 'Cancelar',
+
       confirmButtonColor: '#ef4444',
       cancelButtonColor: '#98a0b1',
-    }) 
-    if (!result.isConfirmed) return
 
-    try {
-      const res = await fetch(`/api/room/${roomId}`, {
-        method: 'DELETE',
-      })
+      allowOutsideClick: false,
 
-      if (!res.ok) {
-        throw new Error()
-      }
+      preConfirm: (value) => {
+        if (value.trim().toUpperCase() !== 'ELIMINAR') {
+          Swal.showValidationMessage(
+            'Debes escribir ELIMINAR para continuar.'
+          )
 
-      // actualizar estado correctamente
-      setRooms(prev => ({
-        ...prev,
-        [documentId]: prev[documentId].filter(
-          r => r.id !== roomId
-        ),
-      }))
+          return false
+        }
 
-      await Swal.fire({
-        title: 'Sala eliminada',
-        text: 'La sala fue eliminada correctamente.',
-        icon: 'success',
-        timer: 1500,
-        showConfirmButton: false,
-      })
+        return true
+      },
+    })
 
-    } catch {
-      await Swal.fire({
-        title: 'Error',
-        text: 'Error eliminando la sala',
-        icon: 'error',
-      })
-    }
+    confirmed = result.isConfirmed
   }
+
+  // =====================================
+  // SALA SIN CERTIFICAR
+  // =====================================
+
+  else {
+    const result = await Swal.fire({
+      icon: 'warning',
+      iconColor: '#f59e0b',
+
+      title: '¿Mover sala a la papelera?',
+
+      text:
+        'La sala dejará de aparecer en el Dashboard, pero podrás recuperarla desde la papelera.',
+
+      showCancelButton: true,
+
+      confirmButtonText: 'Mover a papelera',
+      cancelButtonText: 'Cancelar',
+
+      confirmButtonColor: '#ef4444',
+      cancelButtonColor: '#98a0b1',
+    })
+
+    confirmed = result.isConfirmed
+  }
+
+  if (!confirmed) return
+
+  // =====================================
+  // SOLICITUD
+  // =====================================
+
+  try {
+    const res = await fetch(
+      `/api/room/${room.id}`,
+      {
+        method: 'DELETE',
+      }
+    )
+
+    const result = await res.json()
+
+    if (!res.ok) {
+      throw new Error(
+        result.error ||
+        'No fue posible mover la sala a la papelera.'
+      )
+    }
+
+    setRooms(prev => ({
+      ...prev,
+
+      [documentId]:
+        (prev[documentId] ?? []).filter(
+          item => item.id !== room.id
+        ),
+    }))
+
+    await refreshDashboard()
+
+    await Swal.fire({
+      icon: 'success',
+      iconColor: '#22c55e',
+
+      title: 'Sala enviada a la papelera',
+
+      text:
+        'La sala se conservó correctamente y podrá recuperarse durante el periodo establecido.',
+
+      timer: 2000,
+      showConfirmButton: false,
+    })
+
+  } catch (error) {
+    await Swal.fire({
+      icon: 'error',
+      iconColor: '#ef4444',
+
+      title: 'No fue posible eliminar la sala',
+
+      text:
+        error instanceof Error
+          ? error.message
+          : 'Ocurrió un error inesperado.',
+
+      confirmButtonText: 'Entendido',
+      confirmButtonColor: '#3b82f6',
+    })
+  }
+}
 
   async function handleLogout() {
 
@@ -436,6 +574,23 @@ export default function Home() {
                 Flows
               </Link>
 
+              <Link
+                href="/trash"
+                className="
+                  inline-flex
+                  items-center
+                  gap-2
+                  px-3
+                  py-2
+                  rounded-xl
+                  text-gray-600
+                  hover:bg-slate-200
+                  transition
+                "
+              >
+                Papelera
+              </Link>
+
               <button
                 onClick={handleLogout}
                 className="
@@ -544,6 +699,25 @@ export default function Home() {
                 Flows
               </Link>
 
+              <Link
+                href="/trash"
+                className="
+                  w-full
+                  flex
+                  items-center
+                  justify-center
+                  gap-2
+                  px-4
+                  py-3
+                  rounded-xl
+                  text-slate-600
+                  hover:bg-slate-200
+                  transition
+                "
+              >
+                Papelera
+              </Link>
+
               <button
                 onClick={handleLogout}
                 className="
@@ -565,54 +739,89 @@ export default function Home() {
         </div>
       </header>
 
-      {/* STATS*/}
+      {/* ESTADÍSTICAS DOCUMENTALES */}
       {!loading && (
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 pt-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <section className="max-w-6xl mx-auto px-3 sm:px-6 pt-6">
 
-            <div className="bg-white rounded-xl shadow p-5">
-              <p className="text-gray-700 text-sm">
-                Total salas
-              </p>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
 
-              <h2 className="text-3xl font-bold text-slate-700">
-                {stats.total}
-              </h2>
+            {/* TOTAL DOCUMENTOS */}
+            <div className="bg-white rounded-xl shadow p-3 sm:p-5 min-w-0 flex flex-col">
+
+              <div className="flex items-center gap-3 mb-4">
+                <div className="bg-blue-100 text-blue-600 p-3 rounded-xl">
+                  <FileText size={24} />
+                </div>
+
+                <h2 className="text-sm font-semibold text-gray-600">
+                  Total de documentos
+                </h2>
+              </div>
+
+              <div className="flex flex-1 items-center justify-center">
+                <p className="text-4xl sm:text-5xl font-bold text-slate-800 text-center">
+                  {stats.totalDocuments}
+                </p>
+              </div>
             </div>
 
-            <div className="bg-white rounded-xl shadow p-5">
-              <p className="text-gray-700 text-sm">
-                Completadas
-              </p>
+            {/* TOP 3 */}
+            <div className="bg-white rounded-xl shadow p-3 sm:p-5 min-w-0">
 
-              <h2 className="text-3xl font-bold text-green-500">
-                {stats.completed}
+            <h2 className="font-semibold text-gray-800 mb-4">
+                Documentos más utilizados
               </h2>
+
+              {stats.topDocuments.length === 0 ? (
+                <p className="text-sm text-gray-400">
+                Todavía no hay documentos registrados.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {stats.topDocuments.map((doc, index) => (
+                  <div
+                      key={doc.id}
+                      className="flex items-center justify-between gap-3"
+                  >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-sm font-bold text-blue-600">
+                          #{index + 1}
+                        </span>
+
+                        <span className="text-sm text-gray-700 truncate">
+                          {doc.name}
+                        </span>
+                      </div>
+
+                      <span className="text-xs font-semibold text-gray-500 shrink-0">
+                        {doc.roomCount} salas
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
+          
 
-            <div className="bg-white rounded-xl shadow p-5">
-              <p className="text-gray-700 text-sm">
-                Pendientes
-              </p>
+            {/* GRÁFICA */}
+            <div className=" col-span-2 bg-white rounded-xl shadow p-3 sm:p-5 min-w-0">
+              <div className="mb-5">
+              <h2 className="text-lg font-semibold text-gray-800">
+                  Mi actividad
+                </h2>
+                <p className="text-sm text-gray-500 mt-1">
+                  Mi actividad a lo largo del mes
+                </p>
+              </div>
 
-              <h2 className="text-3xl font-bold text-amber-500">
-                {stats.pending}
-              </h2>
+              <DocumentActivityChart
+              data={stats.monthlyActivity}
+              />
             </div>
-
-            <div className="bg-white rounded-xl shadow p-5">
-              <p className="text-gray-700 text-sm">
-                Completitud
-              </p>
-
-              <h2 className="text-3xl font-bold text-blue-500">
-                {stats.percentage}%
-              </h2>
-            </div>
-
           </div>
-        </div>
+        </section>
       )}
+      
 
       {/* CONTENIDO */}
       <main className="p-3 sm:p-6 max-w-6xl mx-auto w-full">
@@ -955,7 +1164,7 @@ export default function Home() {
 
                         {/* ELIMINAR */}
                         <button
-                          onClick={() => handleDeleteRoom(doc.id, room.id)}
+                          onClick={() => handleDeleteRoom(doc.id, room)}
                           className="flex items-center justify-center h-10 rounded bg-red-100 text-red-600 hover:bg-red-200 transition"
                           title="Eliminar sala"
                         >
