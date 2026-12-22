@@ -257,7 +257,12 @@ export default function Home() {
     })
 
     if (!res.ok) {
-      throw new Error()
+      const result = await res.json()
+
+      throw new Error(
+        result.error ||
+        'No fue posible eliminar el documento.'
+      )
     }
 
     setDocs(prev =>
@@ -272,14 +277,19 @@ export default function Home() {
       showConfirmButton: false,
     })
 
-  } catch {
+  } catch (error) {
 
     await Swal.fire({
-      title: 'Error',
-      text: 'No fue posible eliminar el documento.',
-      icon: 'error',
-    })
+      title: 'No fue posible eliminar el documento',
 
+      text:
+        error instanceof Error
+          ? error.message
+          : 'Ocurrió un error inesperado.',
+
+      icon: 'warning',
+      confirmButtonColor: '#3b82f6',
+    })
   }
 }
   async function handleDeleteRoom(

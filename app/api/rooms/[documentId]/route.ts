@@ -108,6 +108,7 @@ export async function GET(
       await prisma.room.findMany({
         where: {
           documentId,
+          deletedAt: null,
         },
 
         select: {

@@ -1,5 +1,16 @@
 import { prisma } from '@/lib/db'
-import { emitDashboardUpdated, emitFlowUpdated, emitRoomUpdated } from '@/lib/socket-emitter'
+import { authOptions } from '@/lib/auth'
+import { getServerSession } from 'next-auth'
+
+import {
+  emitDashboardUpdated,
+  emitFlowUpdated,
+} from '@/lib/socket-emitter'
+
+
+// =====================================
+// GET DOCUMENTO
+// =====================================
 
 export async function GET(
   req: Request,
@@ -14,75 +25,175 @@ export async function GET(
     })
 
     if (!doc) {
-      return new Response(JSON.stringify({ error: 'Not found' }), {
-        status: 404,
-      })
+      return Response.json(
+        { error: 'Documento no encontrado' },
+        { status: 404 }
+      )
     }
 
-    return new Response(JSON.stringify(doc), { status: 200 })
-  } catch (error) {
-    console.error(error)
+    return Response.json(doc)
 
-    return new Response(JSON.stringify({ error: 'Server error' }), {
-      status: 500,
-    })
+  } catch (error) {
+    console.error('GET DOCUMENT ERROR:', error)
+
+    return Response.json(
+      { error: 'Error consultando documento' },
+      { status: 500 }
+    )
   }
 }
+
+
+// =====================================
 // DELETE DOCUMENTO
+// =====================================
+
 export async function DELETE(
   req: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+
+    // =====================================
+    // VALIDAR SESIÓN
+    // =====================================
+
+    const session = await getServerSession(authOptions)
+
+    if (!session?.user?.id) {
+      return Response.json(
+        { error: 'No autorizado' },
+        { status: 401 }
+      )
+    }
+
+    // =====================================
+    // VALIDAR ROL
+    // =====================================
+
+    const role = session.user.role
+
+    if (
+      role !== 'ADMIN' &&
+      role !== 'MANAGER'
+    ) {
+      return Response.json(
+        {
+          error:
+            'No tienes permisos para eliminar documentos.',
+        },
+        { status: 403 }
+      )
+    }
+
     const { id } = await params
-    
-    // obtener rooms relacionadas
-    const rooms = await prisma.room.findMany({
-      where: { documentId: id },
-      select: { id: true },
+
+    if (!id?.trim()) {
+      return Response.json(
+        { error: 'ID de documento inválido' },
+        { status: 400 }
+      )
+    }
+
+    // =====================================
+    // CONSULTAR DOCUMENTO
+    // =====================================
+
+    const document = await prisma.document.findUnique({
+      where: { id },
+
+      select: {
+        id: true,
+        ownerId: true,
+
+        _count: {
+          select: {
+            rooms: true,
+          },
+        },
+      },
     })
 
-    const roomIds = rooms.map((r) => r.id)
+    if (!document) {
+      return Response.json(
+        { error: 'Documento no encontrado' },
+        { status: 404 }
+      )
+    }
 
-    // eliminar responses si existen
-    if (roomIds.length > 0) {
-      await prisma.response.deleteMany({
+    // =====================================
+    // VALIDAR PROPIETARIO
+    // =====================================
+
+    const isAdmin = role === 'ADMIN'
+
+    const isOwner =
+      document.ownerId === session.user.id
+
+    if (!isAdmin && !isOwner) {
+      return Response.json(
+        {
+          error:
+            'No puedes eliminar un documento que pertenece a otro usuario.',
+        },
+        { status: 403 }
+      )
+    }
+
+    // =====================================
+    // PROTEGER SALAS Y CERTIFICADOS
+    // =====================================
+
+    if (document._count.rooms > 0) {
+      return Response.json(
+        {
+          error:
+            'Este documento tiene salas asociadas. Debes conservarlo para proteger sus respuestas, firmas y certificados.',
+        },
+        { status: 409 }
+      )
+    }
+
+    // =====================================
+    // ELIMINAR DOCUMENTO SIN SALAS
+    // =====================================
+
+    await prisma.$transaction(async (tx) => {
+
+      await tx.field.deleteMany({
         where: {
-          roomId: { in: roomIds },
+          documentId: id,
         },
       })
-    }
 
-    // eliminar fields
-    await prisma.field.deleteMany({
-      where: { documentId: id },
+      await tx.document.delete({
+        where: {
+          id,
+        },
+      })
+
     })
 
-    // eliminar rooms
-    await prisma.room.deleteMany({
-      where: { documentId: id },
-    })
+    // =====================================
+    // NOTIFICAR CAMBIOS
+    // =====================================
 
-    // eliminar documento
-    await prisma.document.delete({
-      where: { id },
-    })
     emitDashboardUpdated()
-    for (const roomId of roomIds) {
-      emitRoomUpdated(roomId)
-    }
     emitFlowUpdated()
 
-    return new Response(
-      JSON.stringify({ success: true }),
-      { status: 200 }
-    )
+    return Response.json({
+      success: true,
+      message: 'Documento eliminado correctamente.',
+    })
 
   } catch (error) {
-    console.error('DELETE ERROR:', error)
+    console.error('DELETE DOCUMENT ERROR:', error)
 
-    return new Response(
-      JSON.stringify({ error: 'Delete failed' }),
+    return Response.json(
+      {
+        error:
+          'No fue posible eliminar el documento.',
+      },
       { status: 500 }
     )
   }
