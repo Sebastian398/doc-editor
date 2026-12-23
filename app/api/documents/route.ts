@@ -26,6 +26,7 @@ export async function GET() {
       await prisma.document.findMany({
         where: {
           ownerId: session.user.id,
+          deletedAt: null,
         },
 
         include: {

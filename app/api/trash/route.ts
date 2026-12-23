@@ -3,11 +3,17 @@ import { authOptions } from '@/lib/auth'
 import { getServerSession } from 'next-auth'
 
 
+// =====================================
 // GET - CONSULTAR PAPELERA
+// =====================================
+
 export async function GET() {
   try {
 
+    // =====================================
     // VALIDAR SESIÓN
+    // =====================================
+
     const session =
       await getServerSession(authOptions)
 
@@ -22,7 +28,10 @@ export async function GET() {
       )
     }
 
+    // =====================================
     // VALIDAR ROL
+    // =====================================
+
     const role = session.user.role
 
     if (
@@ -40,48 +49,96 @@ export async function GET() {
       )
     }
 
-    // =====================================
-    // CONSULTAR SALAS ELIMINADAS
-    // =====================================
-
     const isAdmin = role === 'ADMIN'
+    const userId = session.user.id
 
-    const rooms = await prisma.room.findMany({
-      where: {
-        deletedAt: {
-          not: null,
+    // =====================================
+    // CONSULTAR DOCUMENTOS Y SALAS
+    // =====================================
+
+    const [documents, rooms] = await Promise.all([
+
+      // DOCUMENTOS ELIMINADOS
+      prisma.document.findMany({
+        where: {
+          deletedAt: {
+            not: null,
+          },
+
+          ...(!isAdmin && {
+            ownerId: userId,
+          }),
         },
 
-        ...(!isAdmin && {
+        select: {
+          id: true,
+          name: true,
+          deletedAt: true,
+
+          _count: {
+            select: {
+              rooms: true,
+            },
+          },
+        },
+
+        orderBy: {
+          deletedAt: 'desc',
+        },
+      }),
+
+      // SALAS ELIMINADAS INDIVIDUALMENTE
+      prisma.room.findMany({
+        where: {
+          deletedAt: {
+            not: null,
+          },
+
           document: {
-            ownerId: session.user.id,
-          },
-        }),
-      },
+            deletedAt: null,
 
-      select: {
-        id: true,
-        link: true,
-        deletedAt: true,
-        isCompleted: true,
-
-        document: {
-          select: {
-            name: true,
+            ...(!isAdmin && {
+              ownerId: userId,
+            }),
           },
         },
-      },
 
-      orderBy: {
-        deletedAt: 'desc',
-      },
-    })
+        select: {
+          id: true,
+          link: true,
+          deletedAt: true,
+          isCompleted: true,
+
+          document: {
+            select: {
+              name: true,
+            },
+          },
+        },
+
+        orderBy: {
+          deletedAt: 'desc',
+        },
+      }),
+
+    ])
 
     // =====================================
-    // FORMATEAR RESPUESTA
+    // FORMATEAR DOCUMENTOS
     // =====================================
 
-    const result = rooms.map(room => ({
+    const formattedDocuments = documents.map(doc => ({
+      id: doc.id,
+      name: doc.name,
+      deletedAt: doc.deletedAt?.toISOString(),
+      roomCount: doc._count.rooms,
+    }))
+
+    // =====================================
+    // FORMATEAR SALAS
+    // =====================================
+
+    const formattedRooms = rooms.map(room => ({
       id: room.id,
       link: room.link,
       documentName: room.document.name,
@@ -94,7 +151,10 @@ export async function GET() {
     // =====================================
 
     return Response.json(
-      result,
+      {
+        documents: formattedDocuments,
+        rooms: formattedRooms,
+      },
       {
         headers: {
           'Cache-Control': 'no-store',

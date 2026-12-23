@@ -63,9 +63,10 @@ export async function GET(
     // VALIDAR PROPIETARIO
 
     const document =
-      await prisma.document.findUnique({
+      await prisma.document.findFirst({
         where: {
           id: documentId,
+          deletedAt: null,
         },
 
         select: {

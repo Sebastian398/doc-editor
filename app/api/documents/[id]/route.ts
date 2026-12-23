@@ -7,9 +7,8 @@ import {
   emitFlowUpdated,
 } from '@/lib/socket-emitter'
 
-
 // =====================================
-// GET DOCUMENTO
+// GET DOCUMENTO ACTIVO
 // =====================================
 
 export async function GET(
@@ -17,47 +16,6 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params
-
-    const doc = await prisma.document.findUnique({
-      where: { id },
-      include: { fields: true },
-    })
-
-    if (!doc) {
-      return Response.json(
-        { error: 'Documento no encontrado' },
-        { status: 404 }
-      )
-    }
-
-    return Response.json(doc)
-
-  } catch (error) {
-    console.error('GET DOCUMENT ERROR:', error)
-
-    return Response.json(
-      { error: 'Error consultando documento' },
-      { status: 500 }
-    )
-  }
-}
-
-
-// =====================================
-// DELETE DOCUMENTO
-// =====================================
-
-export async function DELETE(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-
-    // =====================================
-    // VALIDAR SESIÓN
-    // =====================================
-
     const session = await getServerSession(authOptions)
 
     if (!session?.user?.id) {
@@ -67,9 +25,89 @@ export async function DELETE(
       )
     }
 
-    // =====================================
-    // VALIDAR ROL
-    // =====================================
+    const { id } = await params
+
+    if (!id?.trim()) {
+      return Response.json(
+        { error: 'ID de documento inválido' },
+        { status: 400 }
+      )
+    }
+
+    const doc = await prisma.document.findFirst({
+      where: {
+        id,
+        deletedAt: null,
+      },
+
+      include: {
+        fields: true,
+      },
+    })
+
+    if (!doc) {
+      return Response.json(
+        { error: 'Documento no encontrado' },
+        { status: 404 }
+      )
+    }
+
+    const isAdmin =
+      session.user.role === 'ADMIN'
+
+    const isOwner =
+      doc.ownerId === session.user.id
+
+    if (!isAdmin && !isOwner) {
+      return Response.json(
+        {
+          error:
+            'No tienes permisos para consultar este documento.',
+        },
+        { status: 403 }
+      )
+    }
+
+    return Response.json(doc, {
+      headers: {
+        'Cache-Control': 'no-store',
+      },
+    })
+
+  } catch (error) {
+    console.error(
+      'ERROR CONSULTANDO DOCUMENTO:',
+      error
+    )
+
+    return Response.json(
+      {
+        error:
+          'No fue posible consultar el documento.',
+      },
+      { status: 500 }
+    )
+  }
+}
+
+// =====================================
+// DELETE - ENVIAR DOCUMENTO A PAPELERA
+// =====================================
+
+export async function DELETE(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+
+    const session = await getServerSession(authOptions)
+
+    if (!session?.user?.id) {
+      return Response.json(
+        { error: 'No autorizado' },
+        { status: 401 }
+      )
+    }
 
     const role = session.user.role
 
@@ -95,22 +133,13 @@ export async function DELETE(
       )
     }
 
-    // =====================================
-    // CONSULTAR DOCUMENTO
-    // =====================================
-
     const document = await prisma.document.findUnique({
       where: { id },
 
       select: {
         id: true,
         ownerId: true,
-
-        _count: {
-          select: {
-            rooms: true,
-          },
-        },
+        deletedAt: true,
       },
     })
 
@@ -121,10 +150,6 @@ export async function DELETE(
       )
     }
 
-    // =====================================
-    // VALIDAR PROPIETARIO
-    // =====================================
-
     const isAdmin = role === 'ADMIN'
 
     const isOwner =
@@ -134,65 +159,65 @@ export async function DELETE(
       return Response.json(
         {
           error:
-            'No puedes eliminar un documento que pertenece a otro usuario.',
+            'No puedes eliminar documentos de otro usuario.',
         },
         { status: 403 }
       )
     }
 
-    // =====================================
-    // PROTEGER SALAS Y CERTIFICADOS
-    // =====================================
-
-    if (document._count.rooms > 0) {
+    if (document.deletedAt) {
       return Response.json(
         {
           error:
-            'Este documento tiene salas asociadas. Debes conservarlo para proteger sus respuestas, firmas y certificados.',
+            'Este documento ya se encuentra en la papelera.',
         },
         { status: 409 }
       )
     }
 
-    // =====================================
-    // ELIMINAR DOCUMENTO SIN SALAS
-    // =====================================
+    // ELIMINACIÓN LÓGICA
+    const result = await prisma.document.updateMany({
+      where: {
+        id,
+        deletedAt: null,
+      },
 
-    await prisma.$transaction(async (tx) => {
-
-      await tx.field.deleteMany({
-        where: {
-          documentId: id,
-        },
-      })
-
-      await tx.document.delete({
-        where: {
-          id,
-        },
-      })
-
+      data: {
+        deletedAt: new Date(),
+        deletedById: session.user.id,
+      },
     })
 
-    // =====================================
-    // NOTIFICAR CAMBIOS
-    // =====================================
+    if (result.count === 0) {
+      return Response.json(
+        {
+          error:
+            'El documento ya fue enviado a la papelera.',
+        },
+        { status: 409 }
+      )
+    }
 
     emitDashboardUpdated()
     emitFlowUpdated()
 
     return Response.json({
       success: true,
-      message: 'Documento eliminado correctamente.',
+      message:
+        'Documento enviado correctamente a la papelera.',
     })
 
   } catch (error) {
-    console.error('DELETE DOCUMENT ERROR:', error)
+
+    console.error(
+      'ERROR MOVIENDO DOCUMENTO A PAPELERA:',
+      error
+    )
 
     return Response.json(
       {
         error:
-          'No fue posible eliminar el documento.',
+          'No fue posible enviar el documento a la papelera.',
       },
       { status: 500 }
     )

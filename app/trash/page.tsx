@@ -14,6 +14,15 @@ type TrashedRoom = {
   isCompleted: boolean
 }
 
+type TrashedDocument = {
+  id: string
+  name: string
+  deletedAt: string
+  roomCount: number
+}
+
+type TrashFilter = 'all' | 'documents' | 'rooms'
+
 const RETENTION_DAYS = 30
 
 export default function TrashPage() {
@@ -27,6 +36,10 @@ export default function TrashPage() {
 
     const [rooms, setRooms] = useState<TrashedRoom[]>([])
 
+    const [documents, setDocuments] = useState<TrashedDocument[]>([])
+
+    const [filter, setFilter] = useState<TrashFilter>('all')
+    
     const [loading, setLoading] = useState(true)
   
     const [processingId, setProcessingId] = useState<string | null>(null)
@@ -73,16 +86,22 @@ export default function TrashPage() {
 
         const result = await res.json()
 
-        if (!Array.isArray(result)) {
-            throw new Error(
+        if (
+        !result ||
+        !Array.isArray(result.documents) ||
+        !Array.isArray(result.rooms)
+        ) {
+        throw new Error(
             'La respuesta del servidor no es válida.'
-            )
+        )
         }
 
-        setRooms(result)
+        setDocuments(result.documents)
+        setRooms(result.rooms)
 
         } catch (error) {
         console.error('ERROR CARGANDO PAPELERA:', error)
+        setDocuments([])
         setRooms([])
         
         setError(
@@ -283,6 +302,22 @@ export default function TrashPage() {
     }
 
     // =====================================
+    // FILTROS
+    // =====================================
+
+    const showDocuments =
+    filter === 'all' ||
+    filter === 'documents'
+
+    const showRooms =
+    filter === 'all' ||
+    filter === 'rooms'
+
+    const hasResults =
+    (showDocuments && documents.length > 0) ||
+    (showRooms && rooms.length > 0)
+
+    // =====================================
     // LOADING
     // =====================================
 
@@ -296,190 +331,315 @@ export default function TrashPage() {
         )
     }
 
-    // =====================================
-    // INTERFAZ
-    // =====================================
-
     return (
         <div className="min-h-screen bg-gray-100">
 
-        {/* HEADER */}
-        <header className="bg-white border-b shadow-sm">
-            <div className="max-w-6xl mx-auto px-4 py-5 flex items-center gap-4">
+            {/* HEADER */}
+            <header className="bg-white border-b shadow-sm">
+                <div className="max-w-6xl mx-auto px-4 py-5 flex items-center gap-4">
+                    <button
+                        type="button"
+                        onClick={() => router.push('/')}
+                        className="text-gray-600 hover:text-black"
+                        aria-label="Volver al Dashboard"
+                    >
+                        <ArrowLeft size={26} />
+                    </button>
 
-            <button
-                type="button"
-                onClick={() => router.push('/')}
-                className="text-gray-600 hover:text-black"
-                aria-label="Volver al Dashboard"
-            >
-                <ArrowLeft size={26} />
-            </button>
+                    <div className="flex items-center gap-3">
 
-            <div className="flex items-center gap-3">
+                        <div>
+                            <h1 className="text-xl sm:text-2xl font-bold text-gray-800">
+                                Papelera de reciclaje
+                            </h1>
+                        </div>
+                    </div>
+                </div>
+            </header>
 
-                <div className="bg-red-100 text-red-600 p-3 rounded-xl">
-                <Trash2 size={24} />
+            {/* CONTENIDO */}
+            <main className="max-w-6xl mx-auto p-4 sm:p-6">
+
+                {/* INFORMACIÓN */}
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-6">
+                    <div className="flex gap-3">
+
+                        <Clock3
+                        size={22}
+                        className="text-blue-600 shrink-0"
+                        />
+
+                        <p className="text-sm text-blue-800">
+                        Las salas eliminadas se conservarán
+                        durante un periodo de 30 días.
+                        Durante ese tiempo podrás restaurarlas.
+                        </p>
+
+                    </div>
+                </div>
+                {/* FILTROS */}
+                <div className="bg-white rounded-xl shadow-sm border p-4 mb-6">
+
+                    <div className="flex flex-wrap items-center gap-2">
+
+                        {[
+                            { value: 'all', label: 'Todos' },
+                            { value: 'documents', label: 'Documentos' },
+                            { value: 'rooms', label: 'Salas' },
+                        ].map(item => (
+
+                            <button
+                                key={item.value}
+                                type="button"
+                                onClick={() =>
+                                    setFilter(item.value as TrashFilter)
+                                }
+                                className={`
+                                    px-5 py-2.5 rounded-lg text-sm font-semibold transition
+                                    ${
+                                        filter === item.value
+                                        ? 'bg-blue-600 text-white shadow-sm'
+                                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                                    }
+                                `}
+                            >
+                                {item.label}
+                            </button>
+                        ))}
+                    </div>
                 </div>
 
-                <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-gray-800">
-                    Papelera de reciclaje
-                </h1>
+                {/* ERROR */}
+                {error && (
+                    <div className="bg-red-50 border border-red-200 rounded-xl p-5 mb-6">
 
-                <p className="text-sm text-gray-500">
-                    Recupera las salas eliminadas.
-                </p>
-                </div>
+                        <p className="text-sm text-red-700 mb-3">
+                        {error}
+                        </p>
 
-            </div>
-            </div>
-        </header>
+                        <button
+                        type="button"
+                        onClick={() => void loadTrash()}
+                        className="text-sm font-semibold text-blue-600 hover:underline"
+                        >
+                        Reintentar
+                        </button>
+                    </div>
+                )}
 
-        {/* CONTENIDO */}
-        <main className="max-w-6xl mx-auto p-4 sm:p-6">
+                {/* ESTADO VACÍO */}
+                {!error && !hasResults && (
+                    <div className="bg-white rounded-2xl shadow-sm border p-12 text-center">
 
-            {/* INFORMACIÓN */}
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-6">
-            <div className="flex gap-3">
+                        <Trash2
+                        size={55}
+                        className="text-gray-300 mx-auto mb-4"
+                        />
 
-                <Clock3
-                size={22}
-                className="text-blue-600 shrink-0"
-                />
+                        <h2 className="text-xl font-bold text-gray-800 mb-2">
+                        La papelera está vacía
+                        </h2>
 
-                <p className="text-sm text-blue-800">
-                Las salas eliminadas se conservarán
-                durante un periodo de 30 días.
-                Durante ese tiempo podrás restaurarlas.
-                </p>
+                        <p className="text-gray-500">
+                        No hay elementos disponibles en esta categoría.
+                        </p>
 
-            </div>
-            </div>
+                    </div>
+                )}
 
-            {/* ERROR */}
-            {error && (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-5 mb-6">
+                {/* DOCUMENTOS ELIMINADOS */}
+                {showDocuments && documents.length > 0 && (
 
-                <p className="text-sm text-red-700 mb-3">
-                {error}
-                </p>
+                <section className="mb-8">
 
-                <button
-                type="button"
-                onClick={() => void loadTrash()}
-                className="text-sm font-semibold text-blue-600 hover:underline"
-                >
-                Reintentar
-                </button>
+                    <h2 className="text-lg font-bold text-gray-800 mb-4">
+                    Documentos eliminados
+                    </h2>
 
-            </div>
-            )}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
-            {/* ESTADO VACÍO */}
-            {!error && rooms.length === 0 && (
-            <div className="bg-white rounded-2xl shadow-sm border p-12 text-center">
+                    {documents.map(doc => (
 
-                <Trash2
-                size={55}
-                className="text-gray-300 mx-auto mb-4"
-                />
+                        <div
+                        key={doc.id}
+                        className="bg-white rounded-xl shadow-sm border p-5"
+                        >
 
-                <h2 className="text-xl font-bold text-gray-800 mb-2">
-                La papelera está vacía
-                </h2>
+                        {/* INFORMACIÓN */}
+                        <div className="flex items-start gap-3 mb-5">
 
-                <p className="text-gray-500">
-                No tienes salas eliminadas actualmente.
-                </p>
+                            <div className="bg-blue-100 text-blue-600 p-3 rounded-lg shrink-0">
+                            <FileText size={22} />
+                            </div>
 
-            </div>
-            )}
+                            <div className="min-w-0">
 
-            {/* SALAS */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <h3 className="font-semibold text-gray-800 break-words">
+                                {doc.name}
+                            </h3>
 
-            {rooms.map(room => (
-                <div
-                key={room.id}
-                className="bg-white rounded-xl shadow-sm border p-5"
-                >
+                            <p className="text-xs text-gray-500 mt-1">
+                                {doc.roomCount}{' '}
+                                {doc.roomCount === 1
+                                ? 'sala relacionada'
+                                : 'salas relacionadas'}
+                            </p>
 
-                <div className="flex items-start gap-3 mb-5">
+                            </div>
 
-                    <div className="bg-gray-100 p-3 rounded-lg text-gray-500">
-                    <FileText size={22} />
+                        </div>
+
+                        {/* DÍAS RESTANTES */}
+                        <div className="mb-4">
+
+                            <span className="bg-amber-100 text-amber-700 text-xs px-3 py-1 rounded-full">
+                            {getRemainingDays(doc.deletedAt)} días restantes
+                            </span>
+
+                        </div>
+
+                        {/* FECHA */}
+                        <p className="text-xs text-gray-500 mb-5">
+                            Eliminado el:{' '}
+                            {new Date(doc.deletedAt).toLocaleString(
+                            'es-CO',
+                            {
+                                timeZone: 'America/Bogota',
+                            }
+                            )}
+                        </p>
+
+                        {/* ACCIONES */}
+                        <div className="flex flex-col sm:flex-row gap-2">
+
+                            <button
+                            type="button"
+                            disabled
+                            title="Disponible cuando implementemos la restauración de documentos"
+                            className="flex-1 inline-flex items-center justify-center gap-2 bg-blue-100 text-blue-700 rounded-lg px-4 py-3 text-sm font-semibold opacity-50 cursor-not-allowed"
+                            >
+                            <RotateCcw size={16} />
+                            Restaurar
+                            </button>
+
+                            <button
+                            type="button"
+                            disabled
+                            title="Disponible cuando implementemos la eliminación definitiva"
+                            className="flex-1 inline-flex items-center justify-center gap-2 bg-red-100 text-red-700 rounded-lg px-4 py-3 text-sm font-semibold opacity-50 cursor-not-allowed"
+                            >
+                            <Trash2 size={16} />
+                            Eliminar
+                            </button>
+
+                        </div>
+
+                        </div>
+
+                    ))}
+
                     </div>
 
-                    <div className="min-w-0">
+                </section>
 
-                    <h3 className="font-semibold text-gray-800 break-words">
-                        {room.documentName}
-                    </h3>
+                )}
 
-                    <p className="text-xs text-gray-400 mt-1 break-all">
-                        Sala: {room.link}
+                {/* SALAS ELIMINADAS */}
+                {showRooms && rooms.length > 0 && (
+
+                <section>
+
+                    <h2 className="text-lg font-bold text-gray-800 mb-4">
+                    Salas eliminadas
+                    </h2>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+                    {rooms.map(room => (
+                    <div
+                    key={room.id}
+                    className="bg-white rounded-xl shadow-sm border p-5"
+                    >
+
+                    <div className="flex items-start gap-3 mb-5">
+
+                        <div className="bg-gray-100 p-3 rounded-lg text-gray-500">
+                        <FileText size={22} />
+                        </div>
+
+                        <div className="min-w-0">
+
+                        <h3 className="font-semibold text-gray-800 break-words">
+                            {room.documentName}
+                        </h3>
+
+                        <p className="text-xs text-gray-400 mt-1 break-all">
+                            Sala: {room.link}
+                        </p>
+
+                        </div>
+                    </div>
+
+                    {/* ESTADO */}
+                    <div className="flex flex-wrap gap-2 mb-4">
+
+                        {room.isCompleted && (
+                        <span className="bg-blue-100 text-blue-700 text-xs px-3 py-1 rounded-full">
+                            Certificada
+                        </span>
+                        )}
+
+                        <span className="bg-amber-100 text-amber-700 text-xs px-3 py-1 rounded-full">
+                        {getRemainingDays(room.deletedAt)} días restantes
+                        </span>
+
+                    </div>
+
+                    <p className="text-xs text-gray-500 mb-5">
+                        Eliminada el:{' '}
+                        {new Date(room.deletedAt).toLocaleString(
+                        'es-CO',
+                        {
+                            timeZone: 'America/Bogota',
+                        }
+                        )}
                     </p>
 
+                    {/* ACCIONES */}
+                    <div className="flex flex-col sm:flex-row gap-2">
+
+                        <button
+                        type="button"
+                        disabled={processingId !== null}
+                        onClick={() => void restoreRoom(room)}
+                        className="flex-1 inline-flex items-center justify-center gap-2 bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-50"
+                        >
+                        <RotateCcw size={16} />
+                        Restaurar
+                        </button>
+
+                        <button
+                        type="button"
+                        disabled={processingId !== null}
+                        onClick={() => void permanentlyDelete(room)}
+                        className="flex-1 inline-flex items-center justify-center gap-2 bg-red-100 text-red-700 hover:bg-red-200 rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-50"
+                        >
+                        <Trash2 size={16} />
+                        Eliminar
+                        </button>
+
                     </div>
-                </div>
 
-                {/* ESTADO */}
-                <div className="flex flex-wrap gap-2 mb-4">
+                    </div>
+                ))}
 
-                    {room.isCompleted && (
-                    <span className="bg-blue-100 text-blue-700 text-xs px-3 py-1 rounded-full">
-                        Certificada
-                    </span>
-                    )}
+                    </div>
 
-                    <span className="bg-amber-100 text-amber-700 text-xs px-3 py-1 rounded-full">
-                    {getRemainingDays(room.deletedAt)} días restantes
-                    </span>
+                </section>
 
-                </div>
+                )}
 
-                <p className="text-xs text-gray-500 mb-5">
-                    Eliminada el:{' '}
-                    {new Date(room.deletedAt).toLocaleString(
-                    'es-CO',
-                    {
-                        timeZone: 'America/Bogota',
-                    }
-                    )}
-                </p>
-
-                {/* ACCIONES */}
-                <div className="flex flex-col sm:flex-row gap-2">
-
-                    <button
-                    type="button"
-                    disabled={processingId !== null}
-                    onClick={() => void restoreRoom(room)}
-                    className="flex-1 inline-flex items-center justify-center gap-2 bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-50"
-                    >
-                    <RotateCcw size={16} />
-                    Restaurar
-                    </button>
-
-                    <button
-                    type="button"
-                    disabled={processingId !== null}
-                    onClick={() => void permanentlyDelete(room)}
-                    className="flex-1 inline-flex items-center justify-center gap-2 bg-red-100 text-red-700 hover:bg-red-200 rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-50"
-                    >
-                    <Trash2 size={16} />
-                    Eliminar
-                    </button>
-
-                </div>
-
-                </div>
-            ))}
-
-            </div>
-
-        </main>
+            </main>
         </div>
     )
-    }
+}

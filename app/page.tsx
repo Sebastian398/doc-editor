@@ -236,62 +236,94 @@ export default function Home() {
   // ELIMINAR
   async function handleDelete(id: string) {
 
-  const result = await Swal.fire({
-    title: '¿Eliminar documento?',
-    text: 'Esta acción no se puede deshacer.',
-    icon: 'warning',
-    iconColor: '#5284f1',
-    showCancelButton: true,
-    confirmButtonColor: '#ef4444',
-    cancelButtonColor: '#98a0b1',
-    confirmButtonText: 'Sí, eliminar',
-    cancelButtonText: 'Cancelar',
-  })
+    const result = await Swal.fire({
+      title: '¿Estás seguro de eliminar este documento?',
 
-  if (!result.isConfirmed) return
+      html: `
+        <p class="mb-3">
+          Este documento puede contener salas,
+          respuestas, firmas y certificados asociados.
+        </p>
 
-  try {
+        <p class="mb-3">
+          Se recomienda conservarlo para mantener
+          disponible toda su información.
+        </p>
 
-    const res = await fetch(`/api/documents/${id}`, {
-      method: 'DELETE',
-    })
-
-    if (!res.ok) {
-      const result = await res.json()
-
-      throw new Error(
-        result.error ||
-        'No fue posible eliminar el documento.'
-      )
-    }
-
-    setDocs(prev =>
-      prev.filter(doc => doc.id !== id)
-    )
-
-    await Swal.fire({
-      title: 'Documento eliminado',
-      text: 'El documento fue eliminado correctamente.',
-      icon: 'success',
-      timer: 1500,
-      showConfirmButton: false,
-    })
-
-  } catch (error) {
-
-    await Swal.fire({
-      title: 'No fue posible eliminar el documento',
-
-      text:
-        error instanceof Error
-          ? error.message
-          : 'Ocurrió un error inesperado.',
+        <p class="font-semibold">
+          Si continúas, el documento se enviará
+          a la papelera y podrás recuperarlo
+          durante los próximos 30 días.
+        </p>
+      `,
 
       icon: 'warning',
-      confirmButtonColor: '#3b82f6',
+      iconColor: '#f59e0b',
+
+      showCancelButton: true,
+
+      confirmButtonText: 'Eliminar de todas formas',
+      cancelButtonText: 'Cancelar',
+
+      confirmButtonColor: '#ef4444',
+      cancelButtonColor: '#98a0b1',
+
+      reverseButtons: true,
     })
+
+    if (!result.isConfirmed) return
+
+    try {
+
+      const res = await fetch(
+        `/api/documents/${id}`,
+        {
+          method: 'DELETE',
+        }
+      )
+
+      const data = await res.json()
+
+      if (!res.ok) {
+        throw new Error(
+          data.error ||
+          'No fue posible enviar el documento a la papelera.'
+        )
+      }
+
+      setDocs(prev =>
+        prev.filter(doc => doc.id !== id)
+      )
+
+      await refreshDashboard()
+
+      await Swal.fire({
+        title: 'Documento enviado a la papelera',
+
+        text:
+          'El documento se conservó correctamente y podrás recuperarlo durante 30 días.',
+
+        icon: 'success',
+        timer: 2000,
+        showConfirmButton: false,
+      })
+
+    } catch (error) {
+
+      await Swal.fire({
+        title: 'No fue posible eliminar el documento',
+
+        text:
+          error instanceof Error
+            ? error.message
+            : 'Ocurrió un error inesperado.',
+
+        icon: 'error',
+        confirmButtonColor: '#3b82f6',
+      })
+
+    }
   }
-}
   async function handleDeleteRoom(
   documentId: string,
   room: RoomType

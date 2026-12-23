@@ -81,6 +81,7 @@ export async function GET() {
       prisma.document.findMany({
         where: {
           ownerId: userId,
+          deletedAt: null,
         },
 
         select: {
@@ -107,6 +108,7 @@ export async function GET() {
         where: {
           document: {
             ownerId: userId,
+            deletedAt: null,
           },
 
           deletedAt: null,

@@ -30,6 +30,9 @@ export async function GET(
     where: {
       link: id,
       deletedAt: null,
+      document: {
+        deletedAt: null,
+      },
     },
 
     include: {
