@@ -7,9 +7,7 @@ import {
   emitFlowUpdated,
 } from '@/lib/socket-emitter'
 
-// =====================================
 // GET DOCUMENTO ACTIVO
-// =====================================
 
 export async function GET(
   req: Request,
@@ -180,6 +178,12 @@ export async function DELETE(
       where: {
         id,
         deletedAt: null,
+
+        ...(
+          role !== 'ADMIN'
+            ? { ownerId: session.user.id }
+            : {}
+        ),
       },
 
       data: {
@@ -198,8 +202,15 @@ export async function DELETE(
       )
     }
 
-    emitDashboardUpdated()
-    emitFlowUpdated()
+    try {
+      emitDashboardUpdated()
+      emitFlowUpdated()
+    } catch (error) {
+      console.error(
+        'ERROR NOTIFICANDO ELIMINACIÓN DE DOCUMENTO:',
+        error
+      )
+    }
 
     return Response.json({
       success: true,

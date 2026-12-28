@@ -100,10 +100,7 @@ export async function DELETE(
 
     const { id } = await params
 
-    // =====================================
     // CONSULTAR SALA
-    // =====================================
-
     const room = await prisma.room.findUnique({
       where: {
         id,
@@ -113,6 +110,7 @@ export async function DELETE(
         document: {
           select: {
             ownerId: true,
+            deletedAt: true,
           },
         },
       },
@@ -125,14 +123,10 @@ export async function DELETE(
       )
     }
 
-    // =====================================
     // VALIDAR PROPIETARIO
-    // =====================================
-
     const isAdmin = role === 'ADMIN'
 
-    const isOwner =
-      room.document.ownerId === session.user.id
+    const isOwner = room.document.ownerId === session.user.id
 
     if (!isAdmin && !isOwner) {
       return Response.json(
@@ -144,9 +138,7 @@ export async function DELETE(
       )
     }
 
-    // =====================================
     // COMPROBAR SI YA ESTÁ ELIMINADA
-    // =====================================
 
     if (room.deletedAt) {
       return Response.json(
@@ -158,14 +150,21 @@ export async function DELETE(
       )
     }
 
-    // =====================================
     // ELIMINACIÓN LÓGICA
-    // =====================================
 
     const result = await prisma.room.updateMany({
       where: {
         id,
         deletedAt: null,
+
+        document: {
+          deletedAt: null,
+          ...(
+            role !== 'ADMIN'
+              ? { ownerId: session.user.id }
+              : {}
+          ),
+        },
       },
 
       data: {
@@ -184,13 +183,16 @@ export async function DELETE(
       )
     }
 
-    // =====================================
-    // NOTIFICAR CAMBIOS
-    // =====================================
-
-    emitDashboardUpdated()
-    emitRoomUpdated(id)
-    emitFlowUpdated()
+    try {
+      emitDashboardUpdated()
+      emitRoomUpdated(id)
+      emitFlowUpdated()
+    } catch (error) {
+      console.error(
+        'ERROR NOTIFICANDO ELIMINACIÓN DE SALA:',
+        error
+      )
+    }
 
     return Response.json({
       success: true,

@@ -869,7 +869,10 @@ export default function TrashPage() {
 
                         <button
                         type="button"
-                        disabled={processingId !== null}
+                        disabled={
+                            processingId !== null ||
+                            getRemainingDays(room.deletedAt) === 0
+                        }
                         onClick={() => void restoreRoom(room)}
                         className="flex-1 inline-flex items-center justify-center gap-2 bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-50"
                         >

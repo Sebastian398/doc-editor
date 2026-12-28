@@ -1,19 +1,50 @@
+import path from 'path'
+import { unlink } from 'fs/promises'
+
 import { prisma } from '@/lib/db'
 import { authOptions } from '@/lib/auth'
 import { getServerSession } from 'next-auth'
+
+import { canManageTrash } from '@/lib/trash'
 
 import {
   emitDashboardUpdated,
   emitFlowUpdated,
 } from '@/lib/socket-emitter'
 
-import { canManageTrash } from '@/lib/trash'
+export const runtime = 'nodejs'
+
+// VALIDAR RUTA DEL PDF
+
+const UUID_PDF =
+  /^\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.pdf)$/i
+
+function getSafePdfPath(fileUrl: string) {
+  const match = UUID_PDF.exec(fileUrl)
+
+  if (!match) {
+    throw new Error(
+      'La ruta del PDF no tiene un formato permitido.'
+    )
+  }
+
+  return path.join(
+    process.cwd(),
+    'public',
+    'uploads',
+    match[1]
+  )
+}
+
+// DELETE
 
 export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    // VALIDAR SESIÓN
+
     const session = await getServerSession(authOptions)
 
     if (!session?.user?.id) {
@@ -23,12 +54,16 @@ export async function DELETE(
       )
     }
 
+    // VALIDAR ROL
+
     if (!canManageTrash(session.user.role)) {
       return Response.json(
         { error: 'Acceso denegado' },
         { status: 403 }
       )
     }
+
+    // VALIDAR ID
 
     const { id } = await params
 
@@ -39,6 +74,8 @@ export async function DELETE(
       )
     }
 
+    // VALIDAR CONFIRMACIÓN
+
     const body = await req.json().catch(() => null)
 
     if (body?.confirmation !== 'ELIMINAR') {
@@ -48,18 +85,16 @@ export async function DELETE(
       )
     }
 
+    // CONSULTAR DOCUMENTO
+
     const document = await prisma.document.findUnique({
       where: { id },
+
       select: {
         id: true,
         fileUrl: true,
         deletedAt: true,
         deletedById: true,
-        rooms: {
-          select: {
-            link: true,
-          },
-        },
       },
     })
 
@@ -70,91 +105,144 @@ export async function DELETE(
       )
     }
 
+    // VALIDAR PAPELERA
+
     if (!document.deletedAt) {
       return Response.json(
-        { error: 'El documento no está en la papelera' },
+        {
+          error:
+            'El documento no está en la papelera.',
+        },
         { status: 409 }
       )
     }
 
     if (document.deletedById !== session.user.id) {
       return Response.json(
-        { error: 'No puedes eliminar este documento' },
+        {
+          error:
+            'No puedes eliminar documentos de otra papelera.',
+        },
         { status: 403 }
       )
     }
 
+    // VALIDAR RUTA FÍSICA
+
+    const pdfPath = getSafePdfPath(document.fileUrl)
+
+    // ELIMINAR DE MYSQL
+
     const result = await prisma.$transaction(async tx => {
-
-    // 1. Comprobar que sigue en la papelera
-    const deleted = await tx.document.deleteMany({
+      const deleted = await tx.document.deleteMany({
         where: {
-        id,
-        deletedAt: document.deletedAt,
-        deletedById: session.user.id,
+          id,
+          deletedAt: document.deletedAt,
+          deletedById: session.user.id,
         },
-    })
+      })
 
-    if (deleted.count === 0) {
+      if (deleted.count === 0) {
         return deleted
-    }
+      }
 
-    // 2. Registrar PDF pendiente de eliminación
-    await tx.pendingFileDeletion.create({
-        data: {
-        fileUrl: document.fileUrl,
-        },
-    })
-
-    // 3. Limpiar enlaces de Flows
-    const roomLinks = document.rooms.map(
-        room => room.link
-    )
-
-    if (roomLinks.length > 0) {
-        await tx.flowRoom.deleteMany({
+      await tx.pendingFileDeletion.upsert({
         where: {
-            link: {
-            in: roomLinks,
-            },
+          fileUrl: document.fileUrl,
         },
-        })
-    }
+        create: {
+          fileUrl: document.fileUrl,
+        },
+        update: {},
+      })
 
-    return deleted
+      return deleted
     })
 
     if (result.count === 0) {
-    return Response.json(
+      return Response.json(
         {
-        error:
+          error:
             'El documento ya fue restaurado o modificado.',
         },
         { status: 409 }
-    )
+      )
     }
 
-    // Notificaciones sin afectar la eliminación
+    // ELIMINAR PDF FÍSICO
+
+    let physicalDeletionCompleted = false
+
     try {
-    emitDashboardUpdated()
-    emitFlowUpdated()
+      await unlink(pdfPath)
+
+      physicalDeletionCompleted = true
+
     } catch (error) {
-    console.error(
+      const fileError =
+        error as NodeJS.ErrnoException
+
+      if (fileError.code === 'ENOENT') {
+        physicalDeletionCompleted = true
+      } else {
+        console.error(
+          'ERROR ELIMINANDO PDF FÍSICO:',
+          error
+        )
+      }
+    }
+
+    // LIMPIAR REGISTRO PENDIENTE
+
+    if (physicalDeletionCompleted) {
+      try {
+        await prisma.pendingFileDeletion.deleteMany({
+          where: {
+            fileUrl: document.fileUrl,
+          },
+        })
+      } catch (error) {
+        console.error(
+          'ERROR LIMPIANDO REGISTRO PENDIENTE:',
+          error
+        )
+      }
+    }
+
+    // NOTIFICAR CAMBIOS
+
+    try {
+      emitDashboardUpdated()
+      emitFlowUpdated()
+    } catch (error) {
+      console.error(
         'ERROR NOTIFICANDO ELIMINACIÓN:',
         error
-    )
+      )
     }
 
+    // RESPUESTA
+
     return Response.json({
-        success: true,
-        message: 'Documento eliminado definitivamente. PDF pendiente de limpieza.',
+      success: true,
+      physicalDeletionCompleted,
+      message:
+        physicalDeletionCompleted
+          ? 'Documento y PDF eliminados definitivamente.'
+          : 'Documento eliminado. PDF pendiente de limpieza.',
     })
 
   } catch (error) {
-    console.error('ERROR ELIMINANDO DOCUMENTO:', error)
+    console.error(
+      'ERROR ELIMINANDO DOCUMENTO:',
+      error
+    )
 
     return Response.json(
-      { error: 'No fue posible eliminar el documento.' },
+      {
+        error:
+          'No fue posible eliminar definitivamente el documento.',
+      },
       { status: 500 }
     )
   }
