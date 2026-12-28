@@ -183,12 +183,25 @@ export async function POST(req: Request) {
 
     // REGISTRAR DOCUMENTO
 
-    const document = await prisma.document.create({
-      data: {
-        name: originalName,
-        fileUrl,
-        ownerId: user.id,
-      },
+    const document = await prisma.$transaction(async tx => {
+      const created = await tx.document.create({
+        data: {
+          name: originalName,
+          fileUrl,
+          ownerId: user.id,
+        },
+      })
+
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: 'CREATED',
+          entity: 'DOCUMENT',
+          entityId: created.id,
+        },
+      })
+
+      return created
     })
 
     savedFilePath = null
@@ -203,8 +216,6 @@ export async function POST(req: Request) {
         error
       )
     }
-
-    // RESPUESTA EXITOSA
 
     return Response.json(
       {

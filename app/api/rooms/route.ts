@@ -11,7 +11,7 @@ export const runtime = 'nodejs'
 
 export async function POST(req: Request) {
   try {
-    // 1. Validar sesión
+    // Validar sesión
     const session =
       await getServerSession(authOptions)
 
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // 2. Validar rol
+    // Validar rol
     const role = session.user.role
 
     if (
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // 3. Validar documentId
+    // Validar documentId
     const body = await req.json()
 
     const documentId = body?.documentId
@@ -53,17 +53,19 @@ export async function POST(req: Request) {
       )
     }
 
-    // 4. Consultar documento
-    const document =
-      await prisma.document.findUnique({
-        where: { id: documentId },
+    // Consultar documento
+    const document = await prisma.document.findFirst({
+      where: {
+        id: documentId,
+        deletedAt: null,
+      },
 
-        select: {
-          id: true,
-          ownerId: true,
-          fileUrl: true,
-        },
-      })
+      select: {
+        id: true,
+        ownerId: true,
+        fileUrl: true,
+      },
+    })
 
     if (!document) {
       return Response.json(
@@ -72,31 +74,28 @@ export async function POST(req: Request) {
       )
     }
 
-    // 5. Autorizar propietario
+    // Autorizar propietario
     const isAdmin = role === 'ADMIN'
 
-    const isOwner =
-      document.ownerId === session.user.id
+    const isOwner = document.ownerId === session.user.id
 
     if (!isAdmin && !isOwner) {
       return Response.json(
         {
-          error:
-            'No tienes permisos para crear salas de este documento.',
+          error: 'No tienes permisos para crear salas de este documento.',
         },
         { status: 403 }
       )
     }
 
-    // 6. Validar ruta del PDF
+    // Validar ruta del PDF
     const uploadsDirectory = path.resolve(
       process.cwd(),
       'public',
       'uploads'
     )
 
-    const relativePath =
-      document.fileUrl.replace(/^\/+/, '')
+    const relativePath = document.fileUrl.replace(/^\/+/, '')
 
     const filePath = path.resolve(
       process.cwd(),
@@ -115,7 +114,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // 7. Leer PDF
+    // Leer PDF
     let pdfBuffer: Buffer
 
     try {
@@ -130,20 +129,32 @@ export async function POST(req: Request) {
       )
     }
 
-    // 8. Calcular hash
-    const documentHash =
-      sha256(pdfBuffer.toString('base64'))
+    // Calcular hash
+    const documentHash = sha256(pdfBuffer.toString('base64'))
 
-    // 9. Crear sala
-    const room = await prisma.room.create({
-      data: {
-        documentId,
-        link: randomUUID(),
-        documentHash,
-      },
+    // Crear sala
+    const room = await prisma.$transaction(async tx => {
+      const created = await tx.room.create({
+        data: {
+          documentId,
+          link: randomUUID(),
+          documentHash,
+        },
+      })
+
+      await tx.auditLog.create({
+        data: {
+          userId: document.ownerId,
+          action: 'CREATED',
+          entity: 'ROOM',
+          entityId: created.id,
+        },
+      })
+
+      return created
     })
 
-    // 10. Notificar cambios
+    // Notificar cambios
     emitDashboardUpdated()
     emitRoomUpdated(room.id)
     emitFlowUpdated()

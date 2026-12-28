@@ -173,23 +173,39 @@ export async function DELETE(
       )
     }
 
-    // ELIMINACIÓN LÓGICA
-    const result = await prisma.document.updateMany({
-      where: {
-        id,
-        deletedAt: null,
+    // ELIMINACIÓN LÓGICA + AUDITORÍA
 
-        ...(
-          role !== 'ADMIN'
+    const result = await prisma.$transaction(async tx => {
+      const updated = await tx.document.updateMany({
+        where: {
+          id,
+          deletedAt: null,
+
+          ...(role !== 'ADMIN'
             ? { ownerId: session.user.id }
-            : {}
-        ),
-      },
+            : {}),
+        },
 
-      data: {
-        deletedAt: new Date(),
-        deletedById: session.user.id,
-      },
+        data: {
+          deletedAt: new Date(),
+          deletedById: session.user.id,
+        },
+      })
+
+      if (updated.count === 0) {
+        return updated
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: document.ownerId,
+          action: 'TRASHED',
+          entity: 'DOCUMENT',
+          entityId: document.id,
+        },
+      })
+
+      return updated
     })
 
     if (result.count === 0) {

@@ -149,28 +149,44 @@ export async function POST(req: Request) {
     )
   }
 
-  const flow = await prisma.flow.create({
-    data: {
-      name: body.name,
-      ownerId: session.user.id,
+  const flow = await prisma.$transaction(async tx => {
+    const created = await tx.flow.create({
+      data: {
+        name: body.name,
+        ownerId: session.user.id,
 
-      items: {
-        create: body.roomIds.map(
-          (roomId: string) => ({
-            roomId,
-          })
-        ),
-      },
-      rooms: {
-        create: {
-          link: crypto.randomUUID(),
+        items: {
+          create: body.roomIds.map(
+            (roomId: string) => ({
+              roomId,
+            })
+          ),
+        },
+
+        rooms: {
+          create: {
+            link: crypto.randomUUID(),
+          },
         },
       },
-    },
-    include: {
-      rooms: true,
-    },
+
+      include: {
+        rooms: true,
+      },
+    })
+
+    await tx.auditLog.create({
+      data: {
+        userId: session.user.id,
+        action: 'CREATED',
+        entity: 'FLOW',
+        entityId: created.id,
+      },
+    })
+
+    return created
   })
+
   emitFlowUpdated()
   return Response.json(flow)
 }

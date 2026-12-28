@@ -95,77 +95,155 @@ export default function Home() {
   })
   
   useEffect(() => {
-
     async function loadDashboard() {
-
       try {
-
-        const [
-          docsRes,
-          statsRes,
-        ] = await Promise.all([
-          fetch('/api/documents'),
-          fetch('/api/dashboard/stats'),
+        const [docsRes, statsRes] = await Promise.all([
+          fetch('/api/documents', {
+            cache: 'no-store',
+          }),
+          fetch('/api/dashboard/stats', {
+            cache: 'no-store',
+          }),
         ])
 
-        const docsData =
-          await docsRes.json()
+        if (!docsRes.ok || !statsRes.ok) {
+          throw new Error(
+            'No fue posible cargar el Dashboard.'
+          )
+        }
 
-        const statsData =
-          await statsRes.json()
+        const [docsData, statsData] = await Promise.all([
+          docsRes.json(),
+          statsRes.json(),
+        ])
+
+        if (
+          !Array.isArray(docsData) ||
+          !statsData ||
+          !Array.isArray(statsData.topDocuments) ||
+          !Array.isArray(statsData.monthlyActivity)
+        ) {
+          throw new Error(
+            'El servidor devolvió información inválida.'
+          )
+        }
 
         setDocs(docsData)
-
         setStats(statsData)
 
+      } catch (error) {
+        console.error(
+          'ERROR CARGANDO DASHBOARD:',
+          error
+        )
+
+        Swal.fire({
+          icon: 'error',
+          title: 'Error al cargar Dashboard',
+          text:
+            error instanceof Error
+              ? error.message
+              : 'Ocurrió un error inesperado.',
+          confirmButtonColor: '#3b82f6',
+        })
+
       } finally {
-
         setLoading(false)
-
       }
-
     }
 
-    loadDashboard()
-
+    void loadDashboard()
   }, [])
 
   async function refreshDashboard() {
+    try {
+      const [docsRes, statsRes] = await Promise.all([
+        fetch('/api/documents', {
+          cache: 'no-store',
+        }),
 
-    const docsRes =
-      await fetch('/api/documents')
+        fetch('/api/dashboard/stats', {
+          cache: 'no-store',
+        }),
+      ])
 
-    const docsData =
-      await docsRes.json()
+      if (!docsRes.ok || !statsRes.ok) {
+        throw new Error(
+          'No fue posible actualizar el Dashboard.'
+        )
+      }
 
-    setDocs(docsData)
+      const [docsData, statsData] = await Promise.all([
+        docsRes.json(),
+        statsRes.json(),
+      ])
 
-    const statsRes =
-      await fetch(
-        '/api/dashboard/stats'
+      if (
+        !Array.isArray(docsData) ||
+        !statsData ||
+        !Array.isArray(statsData.topDocuments) ||
+        !Array.isArray(statsData.monthlyActivity)
+      ) {
+        throw new Error(
+          'Respuesta inválida del servidor.'
+        )
+      }
+
+      setDocs(docsData)
+      setStats(statsData)
+
+    } catch (error) {
+      console.error(
+        'ERROR ACTUALIZANDO DASHBOARD:',
+        error
       )
-
-    const statsData =
-      await statsRes.json()
-
-    setStats(statsData)
+    }
   }
 
   async function refreshOpenedRooms() {
+    const openedDocuments = Object.keys(
+      roomsRef.current
+    )
 
-    const openedDocuments = Object.keys(roomsRef.current)
+    if (openedDocuments.length === 0) return
 
-    for (const documentId of openedDocuments) {
+    await Promise.all(
+      openedDocuments.map(async documentId => {
+        try {
+          const res = await fetch(
+            `/api/rooms/${documentId}`,
+            {
+              cache: 'no-store',
+            }
+          )
 
-      const res = await fetch(`/api/rooms/${documentId}`)
+          if (!res.ok) {
+            throw new Error(
+              `No fue posible actualizar las salas del documento ${documentId}`
+            )
+          }
 
-      const data = await res.json()
+          const data = await res.json()
 
-      setRooms(prev => ({
-        ...prev,
-        [documentId]: data,
-      }))
-    }
+          if (!Array.isArray(data)) {
+            throw new Error(
+              'Respuesta de salas inválida.'
+            )
+          }
+
+          setRooms(prev => ({
+            ...prev,
+            [documentId]: data,
+          }))
+
+        } catch (error) {
+          console.error(
+            'ERROR ACTUALIZANDO SALAS:',
+            error
+          )
+        }
+      })
+    )
   }
 
   const roomsRef = useRef(rooms)

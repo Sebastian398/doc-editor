@@ -12,6 +12,8 @@ type ActivityDay = {
   roomsCreated: number
   roomsCompleted: number
   flows: number
+  documentsDeleted: number
+  roomsDeleted: number
   total: number
 }
 
@@ -185,6 +187,8 @@ export async function GET() {
           roomsCreated: 0,
           roomsCompleted: 0,
           flows: 0,
+          documentsDeleted: 0,
+          roomsDeleted: 0,
           total: 0,
         })
       )
@@ -196,9 +200,10 @@ export async function GET() {
         | 'roomsCreated'
         | 'roomsCompleted'
         | 'flows'
+        | 'documentsDeleted'
+        | 'roomsDeleted'
     ) => {
-      const parts =
-        getBogotaDateParts(date)
+      const parts = getBogotaDateParts(date)
 
       if (
         parts.year !== year ||
@@ -207,8 +212,7 @@ export async function GET() {
         return
       }
 
-      const activity =
-        monthlyActivity[parts.day - 1]
+      const activity = monthlyActivity[parts.day - 1]
 
       if (!activity) return
 
