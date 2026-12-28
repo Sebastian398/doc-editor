@@ -35,33 +35,48 @@ export default function TrashPage() {
     } = useSession()
 
     const [rooms, setRooms] = useState<TrashedRoom[]>([])
-
     const [documents, setDocuments] = useState<TrashedDocument[]>([])
-
     const [filter, setFilter] = useState<TrashFilter>('all')
-    
     const [loading, setLoading] = useState(true)
-  
     const [processingId, setProcessingId] = useState<string | null>(null)
-
     const [error, setError] = useState<string | null>(null)
-    
+    const [currentTime, setCurrentTime] = useState<number | null>(null)
+
+    useEffect(() => {
+        const updateTime = () => {
+            setCurrentTime(Date.now())
+        }
+
+        const timer = window.setInterval(updateTime, 60_000)
+
+        updateTime()
+
+        return () => {
+            window.clearInterval(timer)
+        }
+    }, [])
+
     // =====================================
     // DÍAS RESTANTES
     // =====================================
 
     function getRemainingDays(deletedAt: string) {
-        const deletedDate = new Date(deletedAt)
+        if (currentTime === null) return null
+
+        const deletedTime = new Date(deletedAt).getTime()
+
+        if (!Number.isFinite(deletedTime)) return null
 
         const expiration =
-        deletedDate.getTime() +
-        RETENTION_DAYS * 24 * 60 * 60 * 1000
-
-        const remaining = expiration - Date.now()
+            deletedTime +
+            RETENTION_DAYS * 24 * 60 * 60 * 1000
 
         return Math.max(
-        0,
-        Math.ceil(remaining / (24 * 60 * 60 * 1000))
+            0,
+            Math.ceil(
+            (expiration - currentTime) /
+            (24 * 60 * 60 * 1000)
+            )
         )
     }
 
@@ -69,50 +84,62 @@ export default function TrashPage() {
     // CARGAR PAPELERA
     // =====================================
 
-    const loadTrash = useCallback(async () => {
-        setLoading(true)
+    const loadTrash = useCallback(async (
+        showLoading = true
+        ) => {
+
+        if (showLoading) {
+            setLoading(true)
+        }
+
         setError(null)
 
         try {
-        const res = await fetch('/api/trash', {
+            const res = await fetch('/api/trash', {
             cache: 'no-store',
-        })
+            })
 
-        if (!res.ok) {
+            const result = await res.json()
+
+            if (!res.ok) {
             throw new Error(
-            'No fue posible cargar la papelera.'
+                result.error ||
+                'No fue posible cargar la papelera.'
             )
-        }
+            }
 
-        const result = await res.json()
+            if (
+            !result ||
+            !Array.isArray(result.documents) ||
+            !Array.isArray(result.rooms)
+            ) {
+            throw new Error(
+                'La respuesta del servidor no es válida.'
+            )
+            }
 
-        if (
-        !result ||
-        !Array.isArray(result.documents) ||
-        !Array.isArray(result.rooms)
-        ) {
-        throw new Error(
-            'La respuesta del servidor no es válida.'
-        )
-        }
-
-        setDocuments(result.documents)
-        setRooms(result.rooms)
+            setDocuments(result.documents)
+            setRooms(result.rooms)
 
         } catch (error) {
-        console.error('ERROR CARGANDO PAPELERA:', error)
-        setDocuments([])
-        setRooms([])
-        
-        setError(
+            console.error(
+            'ERROR CARGANDO PAPELERA:',
+            error
+            )
+
+            setDocuments([])
+            setRooms([])
+
+            setError(
             error instanceof Error
-            ? error.message
-            : 'Ocurrió un error inesperado.'
-        )
+                ? error.message
+                : 'Ocurrió un error inesperado.'
+            )
 
         } finally {
-        setLoading(false)
+            setLoading(false)
         }
+
     }, [])
 
     // =====================================
@@ -137,7 +164,13 @@ export default function TrashPage() {
         return
         }
 
+        const timer = window.setTimeout(() => {
         void loadTrash()
+        }, 0)
+
+        return () => {
+        window.clearTimeout(timer)
+        }
 
     }, [session, status, router, loadTrash])
 
@@ -301,6 +334,180 @@ export default function TrashPage() {
         }
     }
 
+    async function restoreDocument(doc: TrashedDocument) {
+        const confirmation = await Swal.fire({
+            icon: 'question',
+            title: '¿Restaurar documento?',
+            text:
+            'El documento volverá al Dashboard con sus salas activas. Las salas eliminadas individualmente permanecerán en la papelera.',
+            showCancelButton: true,
+            confirmButtonText: 'Restaurar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#3b82f6',
+        })
+
+        if (!confirmation.isConfirmed) return
+
+        setProcessingId(doc.id)
+
+        try {
+            const res = await fetch(
+            `/api/trash/documents/${doc.id}/restore`,
+            {
+                method: 'POST',
+            }
+            )
+
+            const result = await res.json()
+
+            if (!res.ok) {
+            throw new Error(
+                result.error ||
+                'No fue posible restaurar el documento.'
+            )
+            }
+
+            setDocuments(prev =>
+            prev.filter(item => item.id !== doc.id)
+            )
+
+            await Swal.fire({
+            icon: 'success',
+            title: 'Documento restaurado',
+            text:
+                'El documento volvió correctamente al Dashboard.',
+            timer: 1800,
+            showConfirmButton: false,
+            })
+
+        } catch (error) {
+            await Swal.fire({
+            icon: 'error',
+            title: 'Error al restaurar',
+            text:
+                error instanceof Error
+                ? error.message
+                : 'Ocurrió un error inesperado.',
+            })
+
+        } finally {
+            setProcessingId(null)
+        }
+    }
+
+    // =====================================
+    // ELIMINAR DOCUMENTO DEFINITIVAMENTE
+    // =====================================
+
+    async function permanentlyDeleteDocument(
+        doc: TrashedDocument
+    ) {
+        const confirmation = await Swal.fire({
+            icon: 'warning',
+            iconColor: '#ef4444',
+
+            title: 'Eliminar documento definitivamente',
+
+            html: `
+            <p>
+                Se eliminará permanentemente el documento
+                y toda su información relacionada.
+            </p>
+
+            <p class="font-semibold mt-3">
+                Esta acción no se puede deshacer.
+            </p>
+
+            <p class="mt-3">
+                Escribe ELIMINAR para confirmar:
+            </p>
+            `,
+
+            input: 'text',
+            inputPlaceholder: 'ELIMINAR',
+
+            showCancelButton: true,
+
+            confirmButtonText:
+            'Eliminar definitivamente',
+
+            cancelButtonText: 'Cancelar',
+
+            confirmButtonColor: '#ef4444',
+
+            allowOutsideClick: false,
+
+            preConfirm: value => {
+            if (value !== 'ELIMINAR') {
+                Swal.showValidationMessage(
+                'Debes escribir exactamente ELIMINAR.'
+                )
+                return false
+            }
+            return true
+            },
+        })
+
+        if (!confirmation.isConfirmed) return
+
+        setProcessingId(doc.id)
+
+        try {
+            const res = await fetch(
+            `/api/trash/documents/${doc.id}`,
+            {
+                method: 'DELETE',
+
+                headers: {
+                'Content-Type': 'application/json',
+                },
+
+                body: JSON.stringify({
+                confirmation: 'ELIMINAR',
+                }),
+            }
+            )
+
+            const result = await res.json()
+
+            if (!res.ok) {
+            throw new Error(
+                result.error ||
+                'No fue posible eliminar el documento.'
+            )
+            }
+
+            setDocuments(prev =>
+            prev.filter(item => item.id !== doc.id)
+            )
+
+            await Swal.fire({
+            icon: 'success',
+            title: 'Documento eliminado',
+            text:
+                'El documento fue eliminado definitivamente.',
+            timer: 1800,
+            showConfirmButton: false,
+            })
+
+        } catch (error) {
+            await Swal.fire({
+            icon: 'error',
+            title: 'Error al eliminar',
+
+            text:
+                error instanceof Error
+                ? error.message
+                : 'Ocurrió un error inesperado.',
+
+            confirmButtonColor: '#3b82f6',
+            })
+
+        } finally {
+            setProcessingId(null)
+        }
+    }
+    
     // =====================================
     // FILTROS
     // =====================================
@@ -370,9 +577,10 @@ export default function TrashPage() {
                         />
 
                         <p className="text-sm text-blue-800">
-                        Las salas eliminadas se conservarán
-                        durante un periodo de 30 días.
-                        Durante ese tiempo podrás restaurarlas.
+                            Los documentos y las salas eliminados
+                            podrán recuperarse durante un periodo
+                            de 30 días. Después de ese plazo,
+                            ya no podrán restaurarse.
                         </p>
 
                     </div>
@@ -493,7 +701,14 @@ export default function TrashPage() {
                         <div className="mb-4">
 
                             <span className="bg-amber-100 text-amber-700 text-xs px-3 py-1 rounded-full">
-                            {getRemainingDays(doc.deletedAt)} días restantes
+                            {currentTime === null
+                                ? 'Calculando días...'
+                                : getRemainingDays(doc.deletedAt) === null
+                                ? 'Fecha no disponible'
+                                : getRemainingDays(doc.deletedAt) === 0
+                                ? 'Periodo vencido'
+                                : `${getRemainingDays(doc.deletedAt)} días restantes`
+                            }
                             </span>
 
                         </div>
@@ -513,23 +728,60 @@ export default function TrashPage() {
                         <div className="flex flex-col sm:flex-row gap-2">
 
                             <button
-                            type="button"
-                            disabled
-                            title="Disponible cuando implementemos la restauración de documentos"
-                            className="flex-1 inline-flex items-center justify-center gap-2 bg-blue-100 text-blue-700 rounded-lg px-4 py-3 text-sm font-semibold opacity-50 cursor-not-allowed"
-                            >
-                            <RotateCcw size={16} />
-                            Restaurar
+                                type="button"
+                                disabled={
+                                    processingId !== null ||
+                                    getRemainingDays(doc.deletedAt) === 0
+                                }
+                                onClick={() => void restoreDocument(doc)}
+                                className="
+                                    flex-1
+                                    inline-flex
+                                    items-center
+                                    justify-center
+                                    gap-2
+                                    bg-blue-100
+                                    text-blue-700
+                                    hover:bg-blue-200
+                                    rounded-lg
+                                    px-4
+                                    py-3
+                                    text-sm
+                                    font-semibold
+                                    transition
+                                    disabled:opacity-50
+                                    disabled:cursor-not-allowed
+                                "
+                                >
+                                <RotateCcw size={16} />
+                                Restaurar
                             </button>
 
                             <button
-                            type="button"
-                            disabled
-                            title="Disponible cuando implementemos la eliminación definitiva"
-                            className="flex-1 inline-flex items-center justify-center gap-2 bg-red-100 text-red-700 rounded-lg px-4 py-3 text-sm font-semibold opacity-50 cursor-not-allowed"
-                            >
-                            <Trash2 size={16} />
-                            Eliminar
+                                type="button"
+                                disabled={processingId !== null}
+                                onClick={() => void permanentlyDeleteDocument(doc)}
+                                className="
+                                    flex-1
+                                    inline-flex
+                                    items-center
+                                    justify-center
+                                    gap-2
+                                    bg-red-100
+                                    text-red-700
+                                    hover:bg-red-200
+                                    rounded-lg
+                                    px-4
+                                    py-3
+                                    text-sm
+                                    font-semibold
+                                    transition
+                                    disabled:opacity-50
+                                    disabled:cursor-not-allowed
+                                "
+                                >
+                                <Trash2 size={16} />
+                                Eliminar
                             </button>
 
                         </div>
@@ -590,7 +842,14 @@ export default function TrashPage() {
                         )}
 
                         <span className="bg-amber-100 text-amber-700 text-xs px-3 py-1 rounded-full">
-                        {getRemainingDays(room.deletedAt)} días restantes
+                            {currentTime === null
+                                ? 'Calculando días...'
+                                : getRemainingDays(room.deletedAt) === null
+                                ? 'Fecha no disponible'
+                                : getRemainingDays(room.deletedAt) === 0
+                                ? 'Periodo vencido'
+                                : `${getRemainingDays(room.deletedAt)} días restantes`
+                            }
                         </span>
 
                     </div>
@@ -619,13 +878,29 @@ export default function TrashPage() {
                         </button>
 
                         <button
-                        type="button"
-                        disabled={processingId !== null}
-                        onClick={() => void permanentlyDelete(room)}
-                        className="flex-1 inline-flex items-center justify-center gap-2 bg-red-100 text-red-700 hover:bg-red-200 rounded-lg px-4 py-3 text-sm font-semibold disabled:opacity-50"
-                        >
-                        <Trash2 size={16} />
-                        Eliminar
+                            type="button"
+                            disabled={processingId !== null}
+                            onClick={() => void permanentlyDelete(room)}
+                            className="
+                                flex-1
+                                inline-flex
+                                items-center
+                                justify-center
+                                gap-2
+                                bg-red-100
+                                text-red-700
+                                hover:bg-red-200
+                                rounded-lg
+                                px-4
+                                py-3
+                                text-sm
+                                font-semibold
+                                transition
+                                disabled:opacity-50
+                            "
+                            >
+                            <Trash2 size={16} />
+                            Eliminar
                         </button>
 
                     </div>

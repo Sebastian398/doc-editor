@@ -49,7 +49,6 @@ export async function GET() {
       )
     }
 
-    const isAdmin = role === 'ADMIN'
     const userId = session.user.id
 
     // =====================================
@@ -65,9 +64,7 @@ export async function GET() {
             not: null,
           },
 
-          ...(!isAdmin && {
-            ownerId: userId,
-          }),
+          deletedById: userId,
         },
 
         select: {
@@ -94,12 +91,10 @@ export async function GET() {
             not: null,
           },
 
+          deletedById: userId,
+
           document: {
             deletedAt: null,
-
-            ...(!isAdmin && {
-              ownerId: userId,
-            }),
           },
         },
 

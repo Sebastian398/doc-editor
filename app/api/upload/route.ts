@@ -1,12 +1,10 @@
 import path from 'path'
-import { randomUUID } from 'crypto'
-import { mkdir, writeFile, unlink } from 'fs/promises'
-
-import { Prisma } from '@prisma/client'
-import { getServerSession } from 'next-auth'
-
 import { prisma } from '@/lib/db'
+import { randomUUID } from 'crypto'
+import { Prisma } from '@prisma/client'
 import { authOptions } from '@/lib/auth'
+import { getServerSession } from 'next-auth'
+import { mkdir, writeFile, unlink } from 'fs/promises'
 import { emitDashboardUpdated } from '@/lib/socket-emitter'
 
 export const runtime = 'nodejs'
@@ -17,9 +15,7 @@ export async function POST(req: Request) {
   let savedFilePath: string | null = null
 
   try {
-    // =====================================
-    // 1. VALIDAR SESIÓN
-    // =====================================
+    // VALIDAR SESIÓN
 
     const session =
       await getServerSession(authOptions)
@@ -35,9 +31,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // =====================================
-    // 2. IDENTIFICAR USUARIO
-    // =====================================
+    // IDENTIFICAR USUARIO
 
     const user = await prisma.user.findUnique({
       where: {
@@ -61,9 +55,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // =====================================
-    // 3. RECIBIR ARCHIVO
-    // =====================================
+    // RECIBIR ARCHIVO
 
     const formData = await req.formData()
 
@@ -80,9 +72,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // =====================================
-    // 4. VALIDAR NOMBRE Y TAMAÑO
-    // =====================================
+    // VALIDAR NOMBRE Y TAMAÑO
 
     const originalName = file.name.trim()
 
@@ -115,9 +105,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // =====================================
-    // 5. COMPROBAR DUPLICADOS
-    // =====================================
+    // COMPROBAR DUPLICADOS
 
     const existingDocument =
       await prisma.document.findFirst({
@@ -144,9 +132,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // =====================================
-    // 6. VALIDAR CONTENIDO PDF
-    // =====================================
+    // VALIDAR CONTENIDO PDF
 
     const bytes = await file.arrayBuffer()
 
@@ -166,9 +152,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // =====================================
-    // 7. GENERAR NOMBRE FÍSICO ÚNICO
-    // =====================================
+    // GENERAR NOMBRE FÍSICO ÚNICO
 
     const uniqueName = `${randomUUID()}.pdf`
 
@@ -189,9 +173,7 @@ export async function POST(req: Request) {
 
     const fileUrl = `/uploads/${uniqueName}`
 
-    // =====================================
-    // 8. GUARDAR PDF FÍSICO
-    // =====================================
+    // GUARDAR PDF FÍSICO
 
     await writeFile(filePath, buffer, {
       flag: 'wx',
@@ -199,9 +181,7 @@ export async function POST(req: Request) {
 
     savedFilePath = filePath
 
-    // =====================================
-    // 9. REGISTRAR DOCUMENTO
-    // =====================================
+    // REGISTRAR DOCUMENTO
 
     const document = await prisma.document.create({
       data: {
@@ -211,13 +191,9 @@ export async function POST(req: Request) {
       },
     })
 
-    // Ya existe el registro en MySQL.
-    // No debemos borrar este archivo.
     savedFilePath = null
 
-    // =====================================
-    // 10. NOTIFICAR DASHBOARD
-    // =====================================
+    // NOTIFICAR DASHBOARD
 
     try {
       emitDashboardUpdated()
@@ -228,9 +204,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // =====================================
-    // 11. RESPUESTA EXITOSA
-    // =====================================
+    // RESPUESTA EXITOSA
 
     return Response.json(
       {
@@ -248,9 +222,7 @@ export async function POST(req: Request) {
 
   } catch (error) {
 
-    // =====================================
-    // 12. LIMPIEZA COMPENSATORIA
-    // =====================================
+    // LIMPIEZA COMPENSATORIA
 
     if (savedFilePath) {
       try {
@@ -263,9 +235,7 @@ export async function POST(req: Request) {
       }
     }
 
-    // =====================================
-    // 13. DUPLICADO POR RESTRICCIÓN ÚNICA
-    // =====================================
+    // DUPLICADO POR RESTRICCIÓN ÚNICA
 
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&

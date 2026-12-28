@@ -180,3 +180,11 @@ model RoomSigner {
 
   @@unique([roomId, position])
 }
+
+model PendingFileDeletion {
+  id String @id @default(cuid())
+  fileUrl String @unique
+  createdAt DateTime @default(now())
+  attempts Int @default(0)
+  lastError String? @db.Text
+}
