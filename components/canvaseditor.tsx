@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as fabric from 'fabric'
 import Swal from 'sweetalert2'
 import type { TPointerEventInfo, TPointerEvent } from 'fabric'
@@ -95,6 +95,14 @@ useEffect(() => {
  loadFields(canvas)
 
 }, [pagesInfo])
+
+  const [saveStatus, setSaveStatus] = useState<
+    'saved' | 'saving' | 'pending' | 'error'
+  >('saved')
+
+  const [showSaveBanner, setShowSaveBanner] = useState(false)
+
+  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // VISIBILIDAD
   function updateVisibility() {
@@ -214,121 +222,141 @@ useEffect(() => {
     const canvas = fabricRef.current
     if (!canvas) return
 
+    if (bannerTimerRef.current) {
+      clearTimeout(bannerTimerRef.current)
+      bannerTimerRef.current = null
+    }
+
+    setShowSaveBanner(true)
+    setSaveStatus('saving')
+
     const canvasWidth = canvas.getWidth()
     const canvasHeight = canvas.getHeight()
     const fields = canvas.getObjects().map((obj) => {
-  const o = obj as FabricRectWithType
+      const o = obj as FabricRectWithType
+      const bounds = o.getBoundingRect()
 
-  const bounds = o.getBoundingRect()
+      let pageNumber = 1
+      let localY = bounds.top
 
-  let pageNumber = 1
-  let localY = bounds.top
+      let currentPageInfo:
+        (typeof pagesInfo)[number]
+        | undefined
+    
+      let currentPageRenderWidth = canvasWidth
+      let currentPageRenderHeight = canvasHeight
+      let accumulatedTop = 0
 
-  let currentPageInfo:
-    (typeof pagesInfo)[number]
-    | undefined
-  
-  let currentPageRenderWidth = canvasWidth
-  let currentPageRenderHeight = canvasHeight
+      for (const page of pagesInfoRef.current) {
+        const pageTop =
+          accumulatedTop
 
-  let accumulatedTop = 0
+        const pageBottom =
+          accumulatedTop +
+          page.renderHeight
 
-  for (const page of pagesInfoRef.current) {
-    const pageTop =
-      accumulatedTop
+        if (
+          bounds.top >= pageTop &&
+          bounds.top < pageBottom
+        ) {
+          pageNumber = page.pageNumber
 
-    const pageBottom =
-      accumulatedTop +
-      page.renderHeight
+          localY =
+            bounds.top -
+            pageTop
 
-    if (
-      bounds.top >= pageTop &&
-      bounds.top < pageBottom
-    ) {
-      pageNumber = page.pageNumber
+          currentPageInfo = page
 
-      localY =
-        bounds.top -
-        pageTop
+          currentPageRenderWidth = page.renderWidth
 
-      currentPageInfo = page
+          currentPageRenderHeight = page.renderHeight
 
-      currentPageRenderWidth = page.renderWidth
+          break
+        }
 
-      currentPageRenderHeight = page.renderHeight
+        accumulatedTop +=
+          page.renderHeight
+      }
 
-      break
+      return {
+        id: o.fieldId,
+        x: bounds.left,
+        y: bounds.top,
+        width: bounds.width,
+        height: bounds.height,
+        xRatio: bounds.left / currentPageRenderWidth,
+        yRatio: localY / currentPageRenderHeight,
+        widthRatio: (o.width! * o.scaleX!) / currentPageRenderWidth,
+        heightRatio:
+        (o.height! * o.scaleY!) /
+        currentPageRenderHeight,
+
+        page: pageNumber,
+
+        pageWidth:
+          currentPageInfo?.pdfWidth,
+
+        pageHeight:
+          currentPageInfo?.pdfHeight,
+
+        type:
+          o.fieldType || 'text',
+      }
+    })
+
+    try {
+      const response = await fetch('/api/fields', {
+        method: 'POST',
+
+        headers: {
+          'Content-Type': 'application/json',
+        },
+
+        body: JSON.stringify({
+          documentId,
+          fields,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          result.error ||
+          'Ocurrió un error al guardar la plantilla.'
+        )
+      }
+
+      setSaveStatus('saved')
+
+      bannerTimerRef.current = setTimeout(() => {
+        setShowSaveBanner(false)
+        bannerTimerRef.current = null
+      }, 3000)
+
+      if (showAlert) {
+        await toast.fire({
+          icon: 'success',
+          iconColor: '#22c55e',
+          title: 'Campos guardados correctamente',
+        })
+      }
+
+    } catch (error) {
+      setSaveStatus('error')
+
+      await Swal.fire({
+        icon: 'error',
+        iconColor: '#ef4444',
+        title: 'No fue posible guardar los campos',
+        text:
+          error instanceof Error
+            ? error.message
+            : 'Ocurrió un error inesperado.',
+        confirmButtonText: 'Entendido',
+        confirmButtonColor: '#3b82f6',
+      })
     }
-
-    accumulatedTop +=
-      page.renderHeight
-  }
-
-  return {
-    id: o.fieldId,
-    x: bounds.left,
-    y: bounds.top,
-    width: bounds.width,
-    height: bounds.height,
-    xRatio: bounds.left / currentPageRenderWidth,
-    yRatio: localY / currentPageRenderHeight,
-    widthRatio: (o.width! * o.scaleX!) / currentPageRenderWidth,
-    heightRatio:
-    (o.height! * o.scaleY!) /
-    currentPageRenderHeight,
-
-    page: pageNumber,
-
-    pageWidth:
-      currentPageInfo?.pdfWidth,
-
-    pageHeight:
-      currentPageInfo?.pdfHeight,
-
-    type:
-      o.fieldType || 'text',
-  }
-})
-    const response = await fetch('/api/fields', {
-  method: 'POST',
-
-  headers: {
-    'Content-Type': 'application/json',
-  },
-
-  body: JSON.stringify({
-    documentId,
-    fields,
-  }),
-})
-
-const result = await response.json()
-
-if (!response.ok) {
-  await Swal.fire({
-    icon: 'error',
-    iconColor: '#ef4444',
-
-    title: 'No fue posible guardar los campos',
-
-    text:
-      result.error ||
-      'Ocurrió un error al guardar la plantilla.',
-
-    confirmButtonText: 'Entendido',
-    confirmButtonColor: '#3b82f6',
-  })
-
-  return
-}
-
-if (showAlert) {
-  await toast.fire({
-    icon: 'success',
-    iconColor: '#22c55e',
-    title: 'Campos guardados correctamente',
-  })
-}
   }
 
   useEffect(() => {
@@ -421,6 +449,11 @@ if (showAlert) {
     })
 
     return () => {
+      if (bannerTimerRef.current) {
+        clearTimeout(bannerTimerRef.current)
+        bannerTimerRef.current = null
+      }
+
       observer.disconnect()
       window.removeEventListener('keydown', handleDelete)
       canvas.dispose()
@@ -429,7 +462,54 @@ if (showAlert) {
 
   return (
     <div className="absolute top-0 left-0 w-full h-full z-20 pointer-events-none">
-      <canvas ref={canvasRef} className="pointer-events-auto md:pointer-events-auto" />
+
+      <canvas
+        ref={canvasRef}
+        className="pointer-events-auto"
+      />
+
+      {showSaveBanner && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="
+            fixed
+            bottom-20
+            right-4
+            z-[60]
+            bg-white
+            border
+            shadow-lg
+            rounded-full
+            px-4
+            py-2
+            text-xs
+            font-semibold
+            flex
+            items-center
+            gap-2
+            border-gray-300
+            text-gray-700
+          "
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
+              saveStatus === 'saved'
+                ? 'bg-green-500'
+                : saveStatus === 'saving'
+                  ? 'bg-blue-500 animate-pulse'
+                  : saveStatus === 'pending'
+                    ? 'bg-amber-500'
+                    : 'bg-red-500'
+            }`}
+          />
+
+          {saveStatus === 'saved' && 'Cambios guardados'}
+          {saveStatus === 'saving' && 'Guardando cambios...'}
+          {saveStatus === 'pending' && 'Cambios pendientes'}
+          {saveStatus === 'error' && 'Error al guardar'}
+        </div>
+      )}
     </div>
   )
 }

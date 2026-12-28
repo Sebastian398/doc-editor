@@ -15,14 +15,13 @@ type FieldInput = {
   page?: number
   pageWidth?: number
   pageHeight?: number
+  clientId?: string
   type?: 'text' | 'signature' | 'number'
 }
 
 export async function POST(req: Request) {
   try {
-    // =====================================
-    // 1. VALIDAR SESIÓN
-    // =====================================
+    // VALIDAR SESIÓN
 
     const session =
       await getServerSession(authOptions)
@@ -34,9 +33,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // =====================================
-    // 2. VALIDAR DATOS
-    // =====================================
+    // VALIDAR DATOS
 
     const body = await req.json()
 
@@ -60,18 +57,18 @@ export async function POST(req: Request) {
       )
     }
 
-    // =====================================
-    // 3. VALIDAR PROPIETARIO
-    // =====================================
+    // VALIDAR PROPIETARIO
 
-    const document =
-      await prisma.document.findUnique({
-        where: { id: documentId },
+    const document = await prisma.document.findFirst({
+      where: {
+        id: documentId,
+        deletedAt: null,
+      },
 
-        select: {
-          ownerId: true,
-        },
-      })
+      select: {
+        ownerId: true,
+      },
+    })
 
     if (!document) {
       return Response.json(
@@ -131,22 +128,39 @@ export async function POST(req: Request) {
       )
     }
 
-    // =====================================
-    // 5. CONSULTAR CAMPOS EXISTENTES
-    // =====================================
+    // CONSULTAR CAMPOS EXISTENTES
 
-    const existingFields =
-      await prisma.field.findMany({
-        where: { documentId },
+    const existingFields = await prisma.field.findMany({
+      where: { documentId },
 
-        select: {
-          id: true,
-        },
-      })
+      select: {
+        id: true,
+        x: true,
+        y: true,
+        width: true,
+        height: true,
+        xRatio: true,
+        yRatio: true,
+        widthRatio: true,
+        heightRatio: true,
+        page: true,
+        pageWidth: true,
+        pageHeight: true,
+        type: true,
+      },
+    })
 
     const existingIds = new Set(
       existingFields.map(field => field.id)
     )
+
+    const existingFieldsMap = new Map(
+      existingFields.map(field => [
+        field.id,
+        field,
+      ])
+    )
+
 
     const receivedIds = fields
       .filter(field => field.id)
@@ -179,12 +193,9 @@ export async function POST(req: Request) {
       )
     }
 
-    // =====================================
-    // 6. IDENTIFICAR CAMPOS OMITIDOS
-    // =====================================
+    // IDENTIFICAR CAMPOS OMITIDOS
 
-    const receivedIdSet =
-      new Set(receivedIds)
+    const receivedIdSet = new Set(receivedIds)
 
     const omittedIds = existingFields
       .filter(field =>
@@ -239,8 +250,29 @@ export async function POST(req: Request) {
         }
 
         // Actualizar campos existentes.
+        // Actualizar únicamente campos modificados
         for (const field of fields) {
           if (!field.id) continue
+
+          const existing = existingFieldsMap.get(field.id)
+
+          if (!existing) continue
+
+          const changed =
+            existing.x !== field.x ||
+            existing.y !== field.y ||
+            existing.width !== field.width ||
+            existing.height !== field.height ||
+            existing.xRatio !== (field.xRatio ?? null) ||
+            existing.yRatio !== (field.yRatio ?? null) ||
+            existing.widthRatio !== (field.widthRatio ?? null) ||
+            existing.heightRatio !== (field.heightRatio ?? null) ||
+            existing.page !== (field.page ?? 1) ||
+            existing.pageWidth !== (field.pageWidth ?? null) ||
+            existing.pageHeight !== (field.pageHeight ?? null) ||
+            existing.type !== (field.type ?? 'text')
+
+          if (!changed) continue
 
           await tx.field.update({
             where: {
