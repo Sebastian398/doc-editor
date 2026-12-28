@@ -1,18 +1,31 @@
 import { prisma } from '@/lib/db'
 import { authOptions } from '@/lib/auth'
 import { getServerSession } from 'next-auth'
-import { emitDashboardUpdated, emitRoomUpdated, emitFlowUpdated,} from '@/lib/socket-emitter'
 
-const RETENTION_DAYS = 30
+import {
+  canManageTrash,
+  isTrashExpired,
+} from '@/lib/trash'
 
+import {
+  emitDashboardUpdated,
+  emitRoomUpdated,
+  emitFlowUpdated,
+} from '@/lib/socket-emitter'
+
+// =====================================
 // POST - RESTAURAR SALA
+// =====================================
+
 export async function POST(
-  req: Request,
+  _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    // =====================================
+    // 1. VALIDAR SESIÓN
+    // =====================================
 
-    // VALIDAR SESIÓN
     const session = await getServerSession(authOptions)
 
     if (!session?.user?.id) {
@@ -22,13 +35,11 @@ export async function POST(
       )
     }
 
-    // VALIDAR ROL
-    const role = session.user.role
+    // =====================================
+    // 2. VALIDAR ROL
+    // =====================================
 
-    if (
-      role !== 'ADMIN' &&
-      role !== 'MANAGER'
-    ) {
+    if (!canManageTrash(session.user.role)) {
       return Response.json(
         {
           error:
@@ -37,6 +48,10 @@ export async function POST(
         { status: 403 }
       )
     }
+
+    // =====================================
+    // 3. VALIDAR ID
+    // =====================================
 
     const { id } = await params
 
@@ -47,14 +62,21 @@ export async function POST(
       )
     }
 
-    // CONSULTAR SALA
+    // =====================================
+    // 4. CONSULTAR SALA
+    // =====================================
+
     const room = await prisma.room.findUnique({
       where: { id },
 
-      include: {
+      select: {
+        id: true,
+        deletedAt: true,
+        deletedById: true,
+
         document: {
           select: {
-            ownerId: true,
+            deletedAt: true,
           },
         },
       },
@@ -67,23 +89,24 @@ export async function POST(
       )
     }
 
-    // VALIDAR PROPIETARIO
-    const isAdmin = role === 'ADMIN'
+    // =====================================
+    // 5. VALIDAR PAPELERA INDIVIDUAL
+    // =====================================
 
-    const isOwner =
-      room.document.ownerId === session.user.id
-
-    if (!isAdmin && !isOwner) {
+    if (room.deletedById !== session.user.id) {
       return Response.json(
         {
           error:
-            'No tienes permisos para restaurar esta sala.',
+            'No puedes restaurar salas de otra papelera.',
         },
         { status: 403 }
       )
     }
 
-    // VALIDAR ESTADO
+    // =====================================
+    // 6. VALIDAR ESTADO
+    // =====================================
+
     if (!room.deletedAt) {
       return Response.json(
         {
@@ -94,12 +117,25 @@ export async function POST(
       )
     }
 
-    // VALIDAR RETENCIÓN
-    const expiration =
-      room.deletedAt.getTime() +
-      RETENTION_DAYS * 24 * 60 * 60 * 1000
+    // =====================================
+    // 7. VALIDAR DOCUMENTO
+    // =====================================
 
-    if (Date.now() >= expiration) {
+    if (room.document.deletedAt) {
+      return Response.json(
+        {
+          error:
+            'No puedes restaurar esta sala porque su documento está eliminado. Primero restaura el documento.',
+        },
+        { status: 409 }
+      )
+    }
+
+    // =====================================
+    // 8. VALIDAR RETENCIÓN
+    // =====================================
+
+    if (isTrashExpired(room.deletedAt)) {
       return Response.json(
         {
           error:
@@ -109,11 +145,19 @@ export async function POST(
       )
     }
 
-    // RESTAURAR SALA
+    // =====================================
+    // 9. RESTAURAR SALA
+    // =====================================
+
     const result = await prisma.room.updateMany({
       where: {
         id,
         deletedAt: room.deletedAt,
+        deletedById: session.user.id,
+
+        document: {
+          deletedAt: null,
+        },
       },
 
       data: {
@@ -132,14 +176,30 @@ export async function POST(
       )
     }
 
-    // NOTIFICAR CAMBIOS
-    emitDashboardUpdated()
-    emitRoomUpdated(id)
-    emitFlowUpdated()
+    // =====================================
+    // 10. NOTIFICAR CAMBIOS
+    // =====================================
+
+    try {
+      emitDashboardUpdated()
+      emitRoomUpdated(id)
+      emitFlowUpdated()
+
+    } catch (error) {
+      console.error(
+        'ERROR NOTIFICANDO RESTAURACIÓN DE SALA:',
+        error
+      )
+    }
+
+    // =====================================
+    // 11. RESPUESTA
+    // =====================================
 
     return Response.json({
       success: true,
-      message: 'Sala restaurada correctamente.',
+      message:
+        'Sala restaurada correctamente.',
     })
 
   } catch (error) {

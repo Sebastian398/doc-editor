@@ -1,16 +1,35 @@
 import path from 'path'
 import { unlink } from 'fs/promises'
 
-import { prisma } from '../lib/db'
+import { prisma } from '@/lib/db'
+import { getTrashExpirationDate } from '@/lib/trash'
 
-import {
-  getTrashExpirationDate,
-} from '../lib/trash'
+export const runtime = 'nodejs'
 
-async function cleanupTrash() {
+const UUID_PDF =
+  /^\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.pdf)$/i
+
+export async function POST(req: Request) {
+  const secret = process.env.CRON_SECRET
+
+  if (
+    !secret ||
+    req.headers.get('authorization') !== `Bearer ${secret}`
+  ) {
+    return Response.json(
+      { error: 'No autorizado' },
+      { status: 401 }
+    )
+  }
+
   const expirationDate = getTrashExpirationDate()
 
-  console.log('Iniciando limpieza de papelera...')
+  const results = {
+    roomsDeleted: 0,
+    documentsDeleted: 0,
+    filesDeleted: 0,
+    errors: 0,
+  }
 
   // =====================================
   // 1. ELIMINAR SALAS VENCIDAS
@@ -28,19 +47,41 @@ async function cleanupTrash() {
     select: {
       id: true,
       link: true,
+      deletedAt: true,
     },
   })
 
   for (const room of expiredRooms) {
-    await prisma.$transaction(async tx => {
-      await tx.room.delete({
-        where: { id: room.id },
-      })
+    try {
+      await prisma.$transaction(async tx => {
+        const deleted = await tx.room.deleteMany({
+          where: {
+            id: room.id,
+            deletedAt: {
+              lte: expirationDate,
+            },
+            document: {
+              deletedAt: null,
+            },
+          },
+        })
 
-      await tx.flowRoom.deleteMany({
-        where: { link: room.link },
+        if (deleted.count === 0) return
+
+        await tx.flowRoom.deleteMany({
+          where: { link: room.link },
+        })
+
+        results.roomsDeleted += deleted.count
       })
-    })
+    } catch (error) {
+      results.errors++
+      console.error(
+        'ERROR LIMPIANDO SALA:',
+        room.id,
+        error
+      )
+    }
   }
 
   // =====================================
@@ -66,25 +107,48 @@ async function cleanupTrash() {
     })
 
   for (const document of expiredDocuments) {
-    await prisma.$transaction(async tx => {
-      await tx.document.delete({
-        where: { id: document.id },
-      })
-
-      await tx.pendingFileDeletion.create({
-        data: {
-          fileUrl: document.fileUrl,
-        },
-      })
-
-      await tx.flowRoom.deleteMany({
-        where: {
-          link: {
-            in: document.rooms.map(room => room.link),
+    try {
+      await prisma.$transaction(async tx => {
+        const deleted = await tx.document.deleteMany({
+          where: {
+            id: document.id,
+            deletedAt: {
+              lte: expirationDate,
+            },
           },
-        },
+        })
+
+        if (deleted.count === 0) return
+
+        await tx.pendingFileDeletion.create({
+          data: {
+            fileUrl: document.fileUrl,
+          },
+        })
+
+        const links =
+          document.rooms.map(room => room.link)
+
+        if (links.length > 0) {
+          await tx.flowRoom.deleteMany({
+            where: {
+              link: {
+                in: links,
+              },
+            },
+          })
+        }
+
+        results.documentsDeleted += deleted.count
       })
-    })
+    } catch (error) {
+      results.errors++
+      console.error(
+        'ERROR LIMPIANDO DOCUMENTO:',
+        document.id,
+        error
+      )
+    }
   }
 
   // =====================================
@@ -96,13 +160,12 @@ async function cleanupTrash() {
 
   for (const file of pendingFiles) {
     try {
-      const match =
-        /^\/uploads\/([0-9a-f-]{36}\.pdf)$/i.exec(
-          file.fileUrl
-        )
+      const match = UUID_PDF.exec(file.fileUrl)
 
       if (!match) {
-        throw new Error('Ruta de archivo inválida')
+        throw new Error(
+          'Ruta de PDF no permitida'
+        )
       }
 
       const filePath = path.join(
@@ -127,7 +190,17 @@ async function cleanupTrash() {
         where: { id: file.id },
       })
 
+      results.filesDeleted++
+
     } catch (error) {
+      results.errors++
+
+      console.error(
+        'ERROR ELIMINANDO PDF:',
+        file.fileUrl,
+        error
+      )
+
       await prisma.pendingFileDeletion.update({
         where: { id: file.id },
         data: {
@@ -143,14 +216,8 @@ async function cleanupTrash() {
     }
   }
 
-  console.log('Limpieza de papelera finalizada.')
+  return Response.json({
+    success: results.errors === 0,
+    ...results,
+  })
 }
-
-cleanupTrash()
-  .catch(error => {
-    console.error('ERROR EN LIMPIEZA:', error)
-    process.exitCode = 1
-  })
-  .finally(async () => {
-    await prisma.$disconnect()
-  })

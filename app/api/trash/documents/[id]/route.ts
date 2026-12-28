@@ -85,52 +85,69 @@ export async function DELETE(
     }
 
     const result = await prisma.$transaction(async tx => {
-      const deleted = await tx.document.deleteMany({
-        where: {
-          id,
-          deletedAt: document.deletedAt,
-          deletedById: session.user.id,
-        },
-      })
 
-      if (deleted.count === 0) {
+    // 1. Comprobar que sigue en la papelera
+    const deleted = await tx.document.deleteMany({
+        where: {
+        id,
+        deletedAt: document.deletedAt,
+        deletedById: session.user.id,
+        },
+    })
+
+    if (deleted.count === 0) {
         return deleted
-      }
+    }
 
-      await tx.pendingFileDeletion.create({
+    // 2. Registrar PDF pendiente de eliminación
+    await tx.pendingFileDeletion.create({
         data: {
-          fileUrl: document.fileUrl,
+        fileUrl: document.fileUrl,
         },
-      })
+    })
 
-      await tx.flowRoom.deleteMany({
+    // 3. Limpiar enlaces de Flows
+    const roomLinks = document.rooms.map(
+        room => room.link
+    )
+
+    if (roomLinks.length > 0) {
+        await tx.flowRoom.deleteMany({
         where: {
-          link: {
-            in: document.rooms.map(room => room.link),
-          },
+            link: {
+            in: roomLinks,
+            },
         },
-      })
+        })
+    }
 
-      return deleted
+    return deleted
     })
 
     if (result.count === 0) {
-      return Response.json(
+    return Response.json(
         {
-          error:
+        error:
             'El documento ya fue restaurado o modificado.',
         },
         { status: 409 }
-      )
+    )
     }
 
+    // Notificaciones sin afectar la eliminación
+    try {
     emitDashboardUpdated()
     emitFlowUpdated()
+    } catch (error) {
+    console.error(
+        'ERROR NOTIFICANDO ELIMINACIÓN:',
+        error
+    )
+    }
 
     return Response.json({
-      success: true,
-      message:
-        'Documento eliminado definitivamente. Archivo pendiente de limpieza.',
+        success: true,
+        message: 'Documento eliminado definitivamente. PDF pendiente de limpieza.',
     })
 
   } catch (error) {

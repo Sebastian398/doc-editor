@@ -1,12 +1,7 @@
 import { prisma } from '@/lib/db'
 import { authOptions } from '@/lib/auth'
 import { getServerSession } from 'next-auth'
-
-import {
-  emitDashboardUpdated,
-  emitRoomUpdated,
-  emitFlowUpdated,
-} from '@/lib/socket-emitter'
+import { emitDashboardUpdated, emitRoomUpdated, emitFlowUpdated } from '@/lib/socket-emitter'
 
 export async function DELETE(
   req: Request,
@@ -109,29 +104,15 @@ export async function DELETE(
       )
     }
 
-    const result = await prisma.$transaction(async tx => {
-    const deleted = await tx.room.deleteMany({
+    const result = await prisma.room.deleteMany({
         where: {
-        id,
-        deletedAt: room.deletedAt,
-        deletedById: session.user.id,
-        document: {
-            deletedAt: null,
+            id,
+            deletedAt: room.deletedAt,
+            deletedById: session.user.id,
+            document: {
+                deletedAt: null,
+            },
         },
-        },
-    })
-
-    if (deleted.count === 0) {
-        return deleted
-    }
-
-    await tx.flowRoom.deleteMany({
-        where: {
-        link: room.link,
-        },
-    })
-
-    return deleted
     })
 
     if (result.count === 0) {
@@ -144,9 +125,16 @@ export async function DELETE(
         )
     }
 
-    emitDashboardUpdated()
-    emitRoomUpdated(id)
-    emitFlowUpdated()
+    try {
+        emitDashboardUpdated()
+        emitRoomUpdated(id)
+        emitFlowUpdated()
+    } catch (error) {
+        console.error(
+            'ERROR NOTIFICANDO ELIMINACIÓN DE SALA:',
+            error
+        )
+    }
 
     return Response.json({
       success: true,

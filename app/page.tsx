@@ -301,7 +301,7 @@ export default function Home() {
         title: 'Documento enviado a la papelera',
 
         text:
-          'El documento se conservó correctamente y podrás recuperarlo durante 30 días.',
+          'Documento enviado a la papelera correctamente',
 
         icon: 'success',
         timer: 2000,
@@ -332,9 +332,7 @@ export default function Home() {
 
   let confirmed = false
 
-  // =====================================
   // SALA CERTIFICADA
-  // =====================================
 
   if (isCertified) {
     const result = await Swal.fire({
@@ -349,8 +347,7 @@ export default function Home() {
         </p>
 
         <p class="mb-3">
-          Sus respuestas, firmas y certificado
-          se conservarán temporalmente para
+          Sus datos se conservarán temporalmente para
           permitir su recuperación.
         </p>
 
@@ -390,10 +387,7 @@ export default function Home() {
     confirmed = result.isConfirmed
   }
 
-  // =====================================
   // SALA SIN CERTIFICAR
-  // =====================================
-
   else {
     const result = await Swal.fire({
       icon: 'warning',
@@ -401,8 +395,7 @@ export default function Home() {
 
       title: '¿Mover sala a la papelera?',
 
-      text:
-        'La sala dejará de aparecer en el Dashboard, pero podrás recuperarla desde la papelera.',
+      text: 'La sala dejará de aparecer en el Dashboard, pero podrás recuperarla desde la papelera.',
 
       showCancelButton: true,
 
@@ -418,9 +411,7 @@ export default function Home() {
 
   if (!confirmed) return
 
-  // =====================================
   // SOLICITUD
-  // =====================================
 
   try {
     const res = await fetch(
@@ -457,7 +448,7 @@ export default function Home() {
       title: 'Sala enviada a la papelera',
 
       text:
-        'La sala se conservó correctamente y podrá recuperarse durante el periodo establecido.',
+        'Sala enviada a la papelera correctamente',
 
       timer: 2000,
       showConfirmButton: false,
