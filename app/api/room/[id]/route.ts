@@ -150,27 +150,43 @@ export async function DELETE(
       )
     }
 
-    // ELIMINACIÓN LÓGICA
+    // ELIMINACIÓN LÓGICA + AUDITORÍA
 
-    const result = await prisma.room.updateMany({
-      where: {
-        id,
-        deletedAt: null,
-
-        document: {
+    const result = await prisma.$transaction(async tx => {
+      const updated = await tx.room.updateMany({
+        where: {
+          id,
           deletedAt: null,
-          ...(
-            role !== 'ADMIN'
-              ? { ownerId: session.user.id }
-              : {}
-          ),
-        },
-      },
 
-      data: {
-        deletedAt: new Date(),
-        deletedById: session.user.id,
-      },
+          document: {
+            deletedAt: null,
+
+            ...(role !== 'ADMIN'
+              ? { ownerId: session.user.id }
+              : {}),
+          },
+        },
+
+        data: {
+          deletedAt: new Date(),
+          deletedById: session.user.id,
+        },
+      })
+
+      if (updated.count === 0) {
+        return updated
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: room.document.ownerId,
+          action: 'TRASHED',
+          entity: 'ROOM',
+          entityId: room.id,
+        },
+      })
+
+      return updated
     })
 
     if (result.count === 0) {

@@ -17,6 +17,8 @@ type ActivityDay = {
   roomsCreated: number
   roomsCompleted: number
   flows: number
+  documentsDeleted: number
+  roomsDeleted: number
   total: number
 }
 
@@ -90,6 +92,24 @@ export default function DocumentActivityChart({
             dataKey="flows"
             name="Flows"
             stroke="#9333ea"
+            strokeWidth={2}
+            dot={false}
+          />
+
+          <Line
+            type="monotone"
+            dataKey="documentsDeleted"
+            name="Documentos eliminados"
+            stroke="#ef4444"
+            strokeWidth={2}
+            dot={false}
+          />
+
+          <Line
+            type="monotone"
+            dataKey="roomsDeleted"
+            name="Salas eliminadas"
+            stroke="#ea580c"
             strokeWidth={2}
             dot={false}
           />

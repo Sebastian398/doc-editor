@@ -229,6 +229,18 @@ export async function POST(
           },
         })
 
+        // REGISTRAR FINALIZACIÓN HISTÓRICA
+
+        await tx.auditLog.create({
+          data: {
+            userId: room.document.ownerId,
+            action: 'COMPLETED',
+            entity: 'ROOM',
+            entityId: room.id,
+            createdAt: signedAt,
+          },
+        })
+
         return {
           status: 200,
           ok: true,

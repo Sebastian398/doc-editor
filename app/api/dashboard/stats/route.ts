@@ -74,84 +74,59 @@ export async function GET() {
 
     // CONSULTAR DATOS
 
-    const [
-      documents,
-      rooms,
-      flows,
-    ] = await Promise.all([
+    const [documents, activityLogs] = await Promise.all([
 
-      prisma.document.findMany({
-        where: {
-          ownerId: userId,
-          deletedAt: null,
-        },
+    // DOCUMENTOS ACTIVOS
+    prisma.document.findMany({
+      where: {
+        ownerId: userId,
+        deletedAt: null,
+      },
 
-        select: {
-          id: true,
-          name: true,
-          createdAt: true,
+      select: {
+        id: true,
+        name: true,
 
-          rooms: {
-            where: {
-              deletedAt: null,
-            },
-
-            select: {
-              id: true,
-              createdAt: true,
-              signedAt: true,
-              isCompleted: true,
-            },
-          },
-        },
-      }),
-
-      prisma.room.findMany({
-        where: {
-          document: {
-            ownerId: userId,
+        rooms: {
+          where: {
             deletedAt: null,
           },
 
-          deletedAt: null,
-
-          OR: [
-            {
-              createdAt: {
-                gte: startUtc,
-                lt: endUtc,
-              },
-            },
-            {
-              signedAt: {
-                gte: startUtc,
-                lt: endUtc,
-              },
-            },
-          ],
-        },
-
-        select: {
-          createdAt: true,
-          signedAt: true,
-        },
-      }),
-
-      prisma.flow.findMany({
-        where: {
-          ownerId: userId,
-
-          createdAt: {
-            gte: startUtc,
-            lt: endUtc,
+          select: {
+            id: true,
           },
         },
+      },
+    }),
 
-        select: {
-          createdAt: true,
+    // HISTÓRICO DE ACTIVIDAD
+    prisma.auditLog.findMany({
+      where: {
+        userId,
+
+        createdAt: {
+          gte: startUtc,
+          lt: endUtc,
         },
-      }),
-    ])
+
+        OR: [
+          { entity: 'DOCUMENT', action: 'CREATED' },
+          { entity: 'ROOM', action: 'CREATED' },
+          { entity: 'ROOM', action: 'COMPLETED' },
+          { entity: 'FLOW', action: 'CREATED' },
+          { entity: 'DOCUMENT', action: 'TRASHED' },
+          { entity: 'ROOM', action: 'TRASHED' },
+        ],
+      },
+
+      select: {
+        entity: true,
+        action: true,
+        createdAt: true,
+      },
+    }),
+
+  ])
 
     // TOTAL DE DOCUMENTOS
 
@@ -220,38 +195,51 @@ export async function GET() {
       activity.total++
     }
 
-    // DOCUMENTOS CARGADOS
+    // HISTÓRICO DE ACTIVIDAD
 
-    for (const doc of documents) {
-      addActivity(
-        doc.createdAt,
-        'documents'
-      )
-    }
+    for (const log of activityLogs) {
 
-    // SALAS CREADAS Y FINALIZADAS
-
-    for (const room of rooms) {
-      addActivity(
-        room.createdAt,
-        'roomsCreated'
-      )
-
-      if (room.signedAt) {
-        addActivity(
-          room.signedAt,
-          'roomsCompleted'
-        )
+      if (
+        log.entity === 'DOCUMENT' &&
+        log.action === 'CREATED'
+      ) {
+        addActivity(log.createdAt, 'documents')
       }
-    }
 
-    // FLOWS CREADOS
+      if (
+        log.entity === 'ROOM' &&
+        log.action === 'CREATED'
+      ) {
+        addActivity(log.createdAt, 'roomsCreated')
+      }
 
-    for (const flow of flows) {
-      addActivity(
-        flow.createdAt,
-        'flows'
-      )
+      if (
+        log.entity === 'ROOM' &&
+        log.action === 'COMPLETED'
+      ) {
+        addActivity(log.createdAt, 'roomsCompleted')
+      }
+
+      if (
+        log.entity === 'FLOW' &&
+        log.action === 'CREATED'
+      ) {
+        addActivity(log.createdAt, 'flows')
+      }
+
+      if (
+        log.entity === 'DOCUMENT' &&
+        log.action === 'TRASHED'
+      ) {
+        addActivity(log.createdAt, 'documentsDeleted')
+      }
+
+      if (
+        log.entity === 'ROOM' &&
+        log.action === 'TRASHED'
+      ) {
+        addActivity(log.createdAt, 'roomsDeleted')
+      }
     }
 
     // RESPUESTA
