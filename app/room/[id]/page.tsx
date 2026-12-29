@@ -913,118 +913,124 @@ useEffect(() => {
     <div className="min-h-screen bg-gray-100 flex flex-col">
 
       {/* HEADER */}
-      <div className="sticky top-0 z-50 bg-white shadow-sm border-b px-3 sm:px-6 py-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() =>
-              router.back()
-            }
-            className="
-              text-gray-600
-              hover:text-black
-            "
-          >
-            <ArrowLeft size={32} />
-          </button>
+<header className="sticky top-0 z-50 bg-white shadow-sm border-b border-gray-200">
 
-          <h1 className="font-semibold text-gray-800">
+  <div className="max-w-[1600px] mx-auto px-3 sm:px-6 py-3">
+
+    <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+
+      {/* INFORMACIÓN DEL DOCUMENTO */}
+      <div className="flex items-center gap-3 min-w-0 flex-1">
+
+        <button
+          type="button"
+          onClick={() => router.back()}
+          aria-label="Volver"
+          className="text-gray-600 hover:text-black shrink-0"
+        >
+          <ArrowLeft size={28} />
+        </button>
+
+        <div className="min-w-0 flex-1">
+
+          <h1
+            className="font-semibold text-gray-800 truncate"
+            title={data.document.name || 'Documento'}
+          >
             {data.document.name || 'Documento'}
           </h1>
-          <div className="text-sm">
 
-          {autoSaveStatus === 'saving' && (
-            <span className="text-amber-600">
-              ● Guardando...
-            </span>
-          )}
-          {autoSaveStatus === 'saved' && (
-            <span className="text-green-600">
-              ✓ Guardado automáticamente
-            </span>
-          )}
+          {/* INDICADOR EN ESCRITORIO */}
+          <div className="hidden lg:block text-xs mt-1">
+
+            {autoSaveStatus === 'saving' && (
+              <span className="text-amber-600 font-medium">
+                ● Guardando cambios...
+              </span>
+            )}
+
+            {autoSaveStatus === 'saved' && (
+              <span className="text-green-600 font-medium">
+                ✓ Guardado automáticamente
+              </span>
+            )}
+
+          </div>
 
         </div>
-        </div>
 
+      </div>
+
+      {/* ACCIONES */}
+      <div className="flex items-center gap-2 shrink-0 lg:justify-end">
+
+        {/* FINALIZAR O VER CERTIFICADO */}
+        {data.isCompleted ? (
+
+          <button
+            type="button"
+            onClick={() => router.push(`/certificate/${data.id}`)}
+            className="inline-flex items-center justify-center rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-700 px-3 sm:px-4 py-2 text-sm font-semibold transition"
+          >
+            Ver certificado
+          </button>
+
+        ) : (
+
+          <button
+            type="button"
+            disabled={loading || saving}
+            onClick={handleSubmit}
+            className="inline-flex items-center justify-center rounded-lg bg-green-100 hover:bg-green-200 text-green-700 px-3 sm:px-4 py-2 text-sm font-semibold transition disabled:opacity-50"
+          >
+            {saving ? 'Finalizando...' : 'Finalizar documento'}
+          </button>
+
+        )}
+
+        {/* CERRAR SESIÓN USER */}
         {session?.user?.role === 'USER' && (
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="
-              inline-flex
-              items-center
-              justify-center
-              gap-2
-              px-3
-              sm:px-4
-              py-2
-              rounded-lg
-              bg-red-50
-              text-red-600
-              hover:bg-red-100
-              text-sm
-              font-semibold
-              transition
-              shrink-0
-            "
+            aria-label="Cerrar sesión"
+            title="Cerrar sesión"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 px-3 sm:px-4 py-2 text-sm font-semibold transition"
           >
+            <LogOut size={18} />
+
             <span className="hidden sm:inline">
               Cerrar sesión
             </span>
           </button>
         )}
 
-        {data.isCompleted ? (
-
-          <button
-            type="button"
-            onClick={() => {
-              router.push(`/certificate/${data.id}`)
-            }}
-            className="
-              inline-flex
-              items-center
-              justify-center
-              bg-blue-200
-              text-blue-600
-              px-3
-              sm:px-4
-              py-2
-              rounded-lg
-              text-sm
-              font-semibold
-              hover:bg-blue-300
-              transition
-            "
-          >
-            Ver certificado
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={loading || saving}
-            onClick={handleSubmit}
-            className="
-              flex
-              items-center
-              justify-center
-              bg-green-200
-              text-green-600
-              px-3
-              sm:px-4
-              py-2
-              rounded-lg
-              hover:bg-green-300
-              transition
-              disabled:opacity-50
-            "
-          >
-            {saving
-              ? 'Finalizando...'
-              : 'Finalizar documento'}
-          </button>
-        )}
       </div>
+
+      {/* INDICADOR EN MÓVIL Y TABLET */}
+      <div className="lg:hidden min-h-5 text-xs">
+
+        {autoSaveStatus === 'saving' && (
+          <span className="inline-flex items-center gap-2 text-amber-600 font-medium">
+            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+            Guardando cambios...
+          </span>
+        )}
+
+        {autoSaveStatus === 'saved' && (
+          <span className="inline-flex items-center gap-2 text-green-600 font-medium">
+            <span className="w-2 h-2 rounded-full bg-green-500" />
+            Guardado automáticamente
+          </span>
+        )}
+
+      </div>
+
+    </div>
+
+  </div>
+
+</header>
 
       {/* CONTENIDO */}
       <div className="flex flex-1 justify-center p-2 sm:p-6 overflow-x-auto overflow-y-auto">
