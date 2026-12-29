@@ -226,11 +226,7 @@ export default function NewFlowPage() {
               {selectedRooms.length} sala(s) seleccionada(s)
             </span>
             <p className="text-sm text-gray-500 mt-2">
-              {
-                rooms.filter(
-                  room => !room.occupied && !room.isCompleted
-                ).length
-              } salas disponibles
+              {rooms.length} salas disponibles
             </p>
           </div>
 
@@ -308,11 +304,6 @@ export default function NewFlowPage() {
                     hover:bg-gray-50
                     hover:border-blue-300
                     ${
-                      room.occupied || room.isCompleted
-                        ? 'opacity-60 cursor-not-allowed bg-gray-50 border-gray-200'
-                        : 'cursor-pointer hover:bg-gray-50 hover:border-blue-300'
-                    }
-                    ${
                       selectedRooms.includes(room.id)
                         ? 'border-blue-400 bg-blue-50'
                         : 'border-gray-200 bg-white'
@@ -321,7 +312,6 @@ export default function NewFlowPage() {
                 >
                   <input
                     type="checkbox"
-                    disabled={room.occupied || room.isCompleted}
                     checked={selectedRooms.includes(room.id)}
                     onChange={(e) => {
                       if (e.target.checked) {
@@ -350,55 +340,19 @@ export default function NewFlowPage() {
                     </span>
                   </div>
 
-                  {room.isCompleted ? (
-
-                    <span
-                      className="
-                        px-2
-                        py-1
-                        rounded-full
-                        bg-blue-100
-                        text-blue-700
-                        text-xs
-                        font-medium
-                      "
-                    >
-                      Finalizada
-                    </span>
-
-                  ) : room.occupied ? (
-
-                    <span
-                      className="
-                        px-2
-                        py-1
-                        rounded-full
-                        bg-red-100
-                        text-red-600
-                        text-xs
-                        font-medium
-                      "
-                    >
-                      Ocupada
-                    </span>
-
-                  ) : (
-
-                    <span
-                      className="
-                        px-2
-                        py-1
-                        rounded-full
-                        bg-green-100
-                        text-green-600
-                        text-xs
-                        font-medium
-                      "
-                    >
-                      Libre
-                    </span>
-
-                  )}
+                  <span
+                    className="
+                      px-2
+                      py-1
+                      rounded-full
+                      bg-green-100
+                      text-green-600
+                      text-xs
+                      font-medium
+                    "
+                  >
+                    Libre
+                  </span>
                 </label>
               ))}
             </div>

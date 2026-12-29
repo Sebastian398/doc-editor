@@ -25,10 +25,35 @@ export async function GET() {
   }
   
   const rooms = await prisma.room.findMany({
-    include: {
-      document: true,
-      flowItems: true,
+    where: {
+      deletedAt: null,
+      isCompleted: false,
+
+      document: {
+        deletedAt: null,
+        ownerId: session.user.id,
+      },
+
+      responses: {
+        none: {},
+      },
+
+      flowItems: {
+        none: {},
+      },
     },
+
+    select: {
+      id: true,
+      link: true,
+
+      document: {
+        select: {
+          name: true,
+        },
+      },
+    },
+
     orderBy: {
       createdAt: 'desc',
     },
@@ -39,10 +64,8 @@ export async function GET() {
       id: room.id,
       link: room.link,
       documentName: room.document.name,
-
-      occupied:
-        room.flowItems.length > 0,
-        isCompleted: room.isCompleted,
+      occupied: false,
+      isCompleted: false,
     }))
   )
 }

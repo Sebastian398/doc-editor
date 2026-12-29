@@ -69,6 +69,38 @@ export async function POST(req: Request) {
   
   const body = await req.json()
 
+  // VALIDAR SALAS RECIBIDAS
+
+  if (
+    !Array.isArray(body.roomIds) ||
+    body.roomIds.length === 0 ||
+    body.roomIds.some(
+      (id: unknown) =>
+        typeof id !== 'string' ||
+        !id.trim()
+    )
+  ) {
+    return Response.json(
+      {
+        error:
+          'Debes seleccionar al menos una sala válida.',
+      },
+      { status: 400 }
+    )
+  }
+
+  const roomIds: string[] = body.roomIds
+
+  if (new Set(roomIds).size !== roomIds.length) {
+    return Response.json(
+      {
+        error:
+          'No puedes seleccionar una sala más de una vez.',
+      },
+      { status: 400 }
+    )
+  }
+
   const flowName = body.name?.trim()
 
   if (!flowName) {
@@ -121,14 +153,29 @@ export async function POST(req: Request) {
 
   }
 
-  // VALIDAR SALAS FINALIZADAS
+  // VALIDAR SALAS DISPONIBLES
 
-  const completedRooms = await prisma.room.findMany({
+  const availableRooms = await prisma.room.findMany({
     where: {
       id: {
-        in: body.roomIds,
+        in: roomIds,
       },
-      isCompleted: true,
+
+      deletedAt: null,
+      isCompleted: false,
+
+      document: {
+        deletedAt: null,
+        ownerId: session.user.id,
+      },
+
+      responses: {
+        none: {},
+      },
+
+      flowItems: {
+        none: {},
+      },
     },
 
     select: {
@@ -136,16 +183,14 @@ export async function POST(req: Request) {
     },
   })
 
-  if (completedRooms.length > 0) {
+  if (availableRooms.length !== roomIds.length) {
     return Response.json(
       {
         error:
-          'No puedes agregar salas finalizadas a un Flow.',
-        code: 'COMPLETED_ROOMS_NOT_ALLOWED',
+          'Una o más salas no están disponibles para este Flow.',
+        code: 'ROOMS_NOT_AVAILABLE',
       },
-      {
-        status: 409,
-      }
+      { status: 409 }
     )
   }
 
@@ -156,11 +201,9 @@ export async function POST(req: Request) {
         ownerId: session.user.id,
 
         items: {
-          create: body.roomIds.map(
-            (roomId: string) => ({
-              roomId,
-            })
-          ),
+          create: roomIds.map(roomId => ({
+            roomId,
+          })),
         },
 
         rooms: {
