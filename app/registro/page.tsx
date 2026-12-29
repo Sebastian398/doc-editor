@@ -1,25 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import {
-  useRouter,
-  useSearchParams,
-} from 'next/navigation'
-
-import {
-  ArrowLeft,
-  UserPlus,
-  UserRound,
-  Mail,
-  LockKeyhole,
-} from 'lucide-react'
-
+import { useRouter, useSearchParams } from 'next/navigation'
+import { UserPlus, UserRound, Mail, LockKeyhole } from 'lucide-react'
 import Swal from 'sweetalert2'
 
-// =====================================
 // VALIDAR REDIRECCIÓN
-// =====================================
-
 function getSafeRedirect(value: string | null) {
   if (
     !value ||
@@ -45,16 +31,14 @@ export default function RegisterPage() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [loading, setLoading] = useState(false)
 
   const loginUrl = redirect
     ? `/login?redirect=${encodeURIComponent(redirect)}`
     : '/login'
 
-  // =====================================
   // REGISTRAR USUARIO
-  // =====================================
-
   async function handleSubmit(
     e: React.FormEvent<HTMLFormElement>
   ) {
@@ -69,6 +53,19 @@ export default function RegisterPage() {
         title: 'Contraseña inválida',
         text:
           'Debe tener mínimo 6 caracteres, una mayúscula y un carácter especial.',
+        confirmButtonColor: '#2563eb',
+      })
+
+      return
+    }
+
+    if (password !== confirmPassword) {
+      await Swal.fire({
+        icon: 'warning',
+        iconColor: '#f59e0b',
+        title: 'Las contraseñas no coinciden',
+        text:
+          'Verifica que ambas contraseñas sean iguales.',
         confirmButtonColor: '#2563eb',
       })
 
@@ -136,15 +133,6 @@ export default function RegisterPage() {
 
           {/* ENCABEZADO */}
           <div className="bg-blue-600 px-6 py-7 relative">
-
-            <button
-              type="button"
-              onClick={() => router.push(loginUrl)}
-              aria-label="Volver al inicio de sesión"
-              className="absolute top-5 left-5 rounded-lg p-2 text-white hover:bg-white/20 transition"
-            >
-              <ArrowLeft size={23} />
-            </button>
 
             <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-white/20 flex items-center justify-center">
               <UserPlus size={29} className="text-white" />
@@ -235,9 +223,34 @@ export default function RegisterPage() {
               />
             </div>
 
-            <p className="text-xs text-slate-500 mb-6">
+            <p className="text-xs text-slate-500 mb-5">
               Mínimo 6 caracteres, una mayúscula y un carácter especial.
             </p>
+
+            <label
+              htmlFor="confirmPassword"
+              className="block text-sm font-semibold text-slate-700 mb-2"
+            >
+              Confirmar contraseña
+            </label>
+
+            <div className="relative mb-6">
+              <LockKeyhole
+                size={19}
+                className="absolute left-3 top-3.5 text-slate-400"
+              />
+
+              <input
+                id="confirmPassword"
+                type="password"
+                autoComplete="new-password"
+                required
+                value={confirmPassword}
+                onChange={e => setConfirmPassword(e.target.value)}
+                placeholder="Escribe nuevamente tu contraseña"
+                className="w-full rounded-xl border border-slate-300 pl-11 pr-4 py-3 text-slate-800 outline-none focus:ring-2 focus:ring-blue-400"
+              />
+            </div>
 
             <button
               type="submit"
