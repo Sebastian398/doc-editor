@@ -2,10 +2,10 @@
 
 import Swal from 'sweetalert2'
 import dynamic from 'next/dynamic'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, LogOut } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { socket } from '@/lib/socket-client'
-import { useSession } from 'next-auth/react'
+import { useSession, signOut, } from 'next-auth/react'
 import { useEffect, useState, useRef } from 'react'
 import SignatureModal from '@/components/SignatureModal'
 
@@ -84,6 +84,31 @@ export default function RoomPage({
   >('idle')
 
   const router = useRouter()
+
+  async function handleLogout() {
+    const result = await Swal.fire({
+      icon: 'question',
+      iconColor: '#3b82f6',
+
+      title: '¿Cerrar sesión?',
+      text: 'Tu sesión actual finalizará.',
+
+      showCancelButton: true,
+
+      confirmButtonText: 'Cerrar sesión',
+      cancelButtonText: 'Cancelar',
+
+      confirmButtonColor: '#ef4444',
+      cancelButtonColor: '#98a0b1',
+    })
+
+    if (!result.isConfirmed) return
+
+    await signOut({
+      callbackUrl: '/login',
+    })
+  }
+
   const [containerSize, setContainerSize] = useState({
     width: 1,
     height: 1,
@@ -920,6 +945,34 @@ useEffect(() => {
 
         </div>
         </div>
+
+        {session?.user?.role === 'USER' && (
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="
+              inline-flex
+              items-center
+              justify-center
+              gap-2
+              px-3
+              sm:px-4
+              py-2
+              rounded-lg
+              bg-red-50
+              text-red-600
+              hover:bg-red-100
+              text-sm
+              font-semibold
+              transition
+              shrink-0
+            "
+          >
+            <span className="hidden sm:inline">
+              Cerrar sesión
+            </span>
+          </button>
+        )}
 
         {data.isCompleted ? (
 
