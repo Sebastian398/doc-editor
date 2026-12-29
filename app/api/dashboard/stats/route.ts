@@ -12,8 +12,7 @@ type ActivityDay = {
   roomsCreated: number
   roomsCompleted: number
   flows: number
-  documentsDeleted: number
-  roomsDeleted: number
+  trash: number
   total: number
 }
 
@@ -162,8 +161,7 @@ export async function GET() {
           roomsCreated: 0,
           roomsCompleted: 0,
           flows: 0,
-          documentsDeleted: 0,
-          roomsDeleted: 0,
+          trash: 0,
           total: 0,
         })
       )
@@ -175,8 +173,7 @@ export async function GET() {
         | 'roomsCreated'
         | 'roomsCompleted'
         | 'flows'
-        | 'documentsDeleted'
-        | 'roomsDeleted'
+        | 'trash'
     ) => {
       const parts = getBogotaDateParts(date)
 
@@ -228,17 +225,13 @@ export async function GET() {
       }
 
       if (
-        log.entity === 'DOCUMENT' &&
-        log.action === 'TRASHED'
+        log.action === 'TRASHED' &&
+        (
+          log.entity === 'DOCUMENT' ||
+          log.entity === 'ROOM'
+        )
       ) {
-        addActivity(log.createdAt, 'documentsDeleted')
-      }
-
-      if (
-        log.entity === 'ROOM' &&
-        log.action === 'TRASHED'
-      ) {
-        addActivity(log.createdAt, 'roomsDeleted')
+        addActivity(log.createdAt, 'trash')
       }
     }
 
