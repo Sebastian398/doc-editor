@@ -188,3 +188,15 @@ model PendingFileDeletion {
   attempts Int @default(0)
   lastError String? @db.Text
 }
+
+model SystemErrorLog {
+  id        String   @id @default(cuid())
+  module    String
+  operation String
+  message   String   @db.Text
+  severity  String   @default("ERROR")
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([module])
+}
