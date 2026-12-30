@@ -4,6 +4,7 @@ import { lockRoom } from '@/lib/room-lock'
 import { hashResponses } from '@/lib/crypto'
 import { getServerSession } from 'next-auth'
 import { generateSignerToken } from '@/lib/token'
+import { logSystemError } from '@/lib/error-logger'
 import {emitDashboardUpdated, emitRoomUpdated, emitFlowUpdated,} from '@/lib/socket-emitter'
 
 export async function POST(
@@ -285,6 +286,14 @@ export async function POST(
       'ERROR FINALIZANDO SALA:',
       error
     )
+
+    await logSystemError({
+      module: 'ROOM',
+      operation: 'COMPLETE_ROOM',
+      message:
+        'Error inesperado durante la finalización de una sala.',
+      severity: 'CRITICAL',
+    })
 
     return Response.json(
       {

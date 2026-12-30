@@ -1,9 +1,9 @@
 import { prisma } from '@/lib/db'
 import { authOptions } from '@/lib/auth'
-import { hashResponses } from '@/lib/crypto'
 import { lockRoom } from '@/lib/room-lock'
-
 import { getServerSession } from 'next-auth'
+import { hashResponses } from '@/lib/crypto'
+import { logSystemError } from '@/lib/error-logger'
 
 import {
   emitDashboardUpdated,
@@ -230,6 +230,14 @@ export async function POST(req: Request) {
       'ERROR GUARDANDO RESPUESTAS:',
       error
     )
+
+    await logSystemError({
+      module: 'RESPONSES',
+      operation: 'SAVE_RESPONSES',
+      message:
+        'Error inesperado durante el guardado de respuestas.',
+      severity: 'ERROR',
+    })
 
     return Response.json(
       {

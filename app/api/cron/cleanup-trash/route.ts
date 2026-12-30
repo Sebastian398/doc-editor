@@ -3,6 +3,7 @@ import { unlink } from 'fs/promises'
 
 import { prisma } from '@/lib/db'
 import { getTrashExpirationDate } from '@/lib/trash'
+import { logSystemError } from '@/lib/error-logger'
 
 export const runtime = 'nodejs'
 
@@ -22,39 +23,36 @@ export async function POST(req: Request) {
     )
   }
 
-  const expirationDate = getTrashExpirationDate()
+  try {
 
-  const results = {
-    roomsDeleted: 0,
-    documentsDeleted: 0,
-    filesDeleted: 0,
-    errors: 0,
-  }
+    const expirationDate = getTrashExpirationDate()
 
-  // =====================================
-  // 1. ELIMINAR SALAS VENCIDAS
-  // =====================================
+    const results = {
+      roomsDeleted: 0,
+      documentsDeleted: 0,
+      filesDeleted: 0,
+      errors: 0,
+    }
 
-  const expiredRooms = await prisma.room.findMany({
-    where: {
-      deletedAt: {
-        lte: expirationDate,
+    // ELIMINAR SALAS VENCIDAS
+
+    const expiredRooms = await prisma.room.findMany({
+      where: {
+        deletedAt: {
+          lte: expirationDate,
+        },
+        document: {
+          deletedAt: null,
+        },
       },
-      document: {
-        deletedAt: null,
+      select: {
+        id: true,
       },
-    },
-    select: {
-      id: true,
-      link: true,
-      deletedAt: true,
-    },
-  })
+    })
 
-  for (const room of expiredRooms) {
-    try {
-      await prisma.$transaction(async tx => {
-        const deleted = await tx.room.deleteMany({
+    for (const room of expiredRooms) {
+      try {
+        const deleted = await prisma.room.deleteMany({
           where: {
             id: room.id,
             deletedAt: {
@@ -66,158 +64,202 @@ export async function POST(req: Request) {
           },
         })
 
-        if (deleted.count === 0) return
-
-        await tx.flowRoom.deleteMany({
-          where: { link: room.link },
-        })
-
         results.roomsDeleted += deleted.count
-      })
-    } catch (error) {
-      results.errors++
-      console.error(
-        'ERROR LIMPIANDO SALA:',
-        room.id,
-        error
-      )
+
+      } catch (error) {
+        results.errors++
+
+        console.error(
+          'ERROR LIMPIANDO SALA:',
+          room.id,
+          error
+        )
+
+        await logSystemError({
+          module: 'TRASH_CRON',
+          operation: 'CLEAN_EXPIRED_ROOM',
+          message: 'No fue posible eliminar una sala vencida.',
+          severity: 'ERROR',
+        })
+      }
     }
-  }
 
-  // =====================================
-  // 2. ELIMINAR DOCUMENTOS VENCIDOS
-  // =====================================
+    // ELIMINAR DOCUMENTOS VENCIDOS
 
-  const expiredDocuments =
-    await prisma.document.findMany({
-      where: {
-        deletedAt: {
-          lte: expirationDate,
-        },
-      },
-      select: {
-        id: true,
-        fileUrl: true,
-        rooms: {
-          select: {
-            link: true,
+    const expiredDocuments =
+      await prisma.document.findMany({
+        where: {
+          deletedAt: {
+            lte: expirationDate,
           },
         },
-      },
-    })
+        select: {
+          id: true,
+          fileUrl: true,
+        },
+      })
 
-  for (const document of expiredDocuments) {
-    try {
-      await prisma.$transaction(async tx => {
-        const deleted = await tx.document.deleteMany({
-          where: {
-            id: document.id,
-            deletedAt: {
-              lte: expirationDate,
-            },
-          },
-        })
-
-        if (deleted.count === 0) return
-
-        await tx.pendingFileDeletion.create({
-          data: {
-            fileUrl: document.fileUrl,
-          },
-        })
-
-        const links =
-          document.rooms.map(room => room.link)
-
-        if (links.length > 0) {
-          await tx.flowRoom.deleteMany({
+    for (const document of expiredDocuments) {
+      try {
+        const deleted = await prisma.$transaction(async tx => {
+          const result = await tx.document.deleteMany({
             where: {
-              link: {
-                in: links,
+              id: document.id,
+              deletedAt: {
+                lte: expirationDate,
               },
             },
           })
-        }
+
+          if (result.count === 0) {
+            return result
+          }
+
+          await tx.pendingFileDeletion.upsert({
+            where: {
+              fileUrl: document.fileUrl,
+            },
+            create: {
+              fileUrl: document.fileUrl,
+            },
+            update: {},
+          })
+
+          return result
+        })
 
         results.documentsDeleted += deleted.count
-      })
-    } catch (error) {
-      results.errors++
-      console.error(
-        'ERROR LIMPIANDO DOCUMENTO:',
-        document.id,
-        error
-      )
-    }
-  }
 
-  // =====================================
-  // 3. ELIMINAR PDF FÍSICOS
-  // =====================================
-
-  const pendingFiles =
-    await prisma.pendingFileDeletion.findMany()
-
-  for (const file of pendingFiles) {
-    try {
-      const match = UUID_PDF.exec(file.fileUrl)
-
-      if (!match) {
-        throw new Error(
-          'Ruta de PDF no permitida'
-        )
-      }
-
-      const filePath = path.join(
-        process.cwd(),
-        'public',
-        'uploads',
-        match[1]
-      )
-
-      try {
-        await unlink(filePath)
       } catch (error) {
-        const fileError =
-          error as NodeJS.ErrnoException
+        results.errors++
 
-        if (fileError.code !== 'ENOENT') {
-          throw error
+        console.error(
+          'ERROR LIMPIANDO DOCUMENTO:',
+          document.id,
+          error
+        )
+
+        await logSystemError({
+          module: 'TRASH_CRON',
+          operation: 'CLEAN_EXPIRED_DOCUMENT',
+          message: 'No fue posible eliminar un documento vencido.',
+          severity: 'ERROR',
+        })
+      }
+    }
+
+    // ELIMINAR PDF FÍSICOS
+
+    const pendingFiles = await prisma.pendingFileDeletion.findMany()
+
+    for (const file of pendingFiles) {
+      try {
+        const match = UUID_PDF.exec(file.fileUrl)
+
+        if (!match) {
+          throw new Error('Ruta de PDF no permitida')
+        }
+
+        const filePath = path.join(
+          process.cwd(),
+          'public',
+          'uploads',
+          match[1]
+        )
+
+        try {
+          await unlink(filePath)
+        } catch (error) {
+          const fileError =
+            error as NodeJS.ErrnoException
+
+          if (fileError.code !== 'ENOENT') {
+            throw error
+          }
+        }
+
+        await prisma.pendingFileDeletion.delete({
+          where: {
+            id: file.id,
+          },
+        })
+
+        results.filesDeleted++
+
+      } catch (error) {
+        results.errors++
+
+        console.error(
+          'ERROR ELIMINANDO PDF:',
+          file.fileUrl,
+          error
+        )
+
+        await logSystemError({
+          module: 'TRASH_CRON',
+          operation: 'CLEAN_PHYSICAL_PDF',
+          message: 'No fue posible eliminar un archivo PDF pendiente.',
+          severity: 'ERROR',
+        })
+
+        try {
+          await prisma.pendingFileDeletion.update({
+            where: {
+              id: file.id,
+            },
+            data: {
+              attempts: {
+                increment: 1,
+              },
+              lastError:
+                error instanceof Error
+                  ? error.message
+                  : 'Error desconocido',
+            },
+          })
+        } catch (updateError) {
+          console.error(
+            'ERROR ACTUALIZANDO ELIMINACIÓN PENDIENTE:',
+            updateError
+          )
+
+          await logSystemError({
+            module: 'TRASH_CRON',
+            operation: 'UPDATE_PENDING_FILE',
+            message: 'No fue posible actualizar el registro de eliminación pendiente.',
+            severity: 'ERROR',
+          })
         }
       }
-
-      await prisma.pendingFileDeletion.delete({
-        where: { id: file.id },
-      })
-
-      results.filesDeleted++
-
-    } catch (error) {
-      results.errors++
-
-      console.error(
-        'ERROR ELIMINANDO PDF:',
-        file.fileUrl,
-        error
-      )
-
-      await prisma.pendingFileDeletion.update({
-        where: { id: file.id },
-        data: {
-          attempts: {
-            increment: 1,
-          },
-          lastError:
-            error instanceof Error
-              ? error.message
-              : 'Error desconocido',
-        },
-      })
     }
-  }
+    return Response.json({
+      success: results.errors === 0,
+      ...results,
+    })
+  } catch (error) {
 
-  return Response.json({
-    success: results.errors === 0,
-    ...results,
-  })
+    console.error(
+      '[TRASH CRON] Error general:',
+      error
+    )
+
+    await logSystemError({
+      module: 'TRASH_CRON',
+      operation: 'GENERAL_ERROR',
+      message:
+        'Error inesperado durante la ejecución de la limpieza automática.',
+      severity: 'CRITICAL',
+    })
+
+    return Response.json(
+      {
+        success: false,
+        error:
+          'No fue posible completar la limpieza automática.',
+      },
+      {
+        status: 500,
+      }
+    )
+  }
 }

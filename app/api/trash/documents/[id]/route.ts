@@ -1,16 +1,11 @@
 import path from 'path'
-import { unlink } from 'fs/promises'
-
 import { prisma } from '@/lib/db'
+import { unlink } from 'fs/promises'
 import { authOptions } from '@/lib/auth'
-import { getServerSession } from 'next-auth'
-
 import { canManageTrash } from '@/lib/trash'
-
-import {
-  emitDashboardUpdated,
-  emitFlowUpdated,
-} from '@/lib/socket-emitter'
+import { getServerSession } from 'next-auth'
+import { logSystemError } from '@/lib/error-logger'
+import { emitDashboardUpdated, emitFlowUpdated } from '@/lib/socket-emitter'
 
 export const runtime = 'nodejs'
 
@@ -189,6 +184,12 @@ export async function DELETE(
           'ERROR ELIMINANDO PDF FÍSICO:',
           error
         )
+        await logSystemError({
+          module: 'TRASH',
+          operation: 'DELETE_PHYSICAL_PDF',
+          message: 'No fue posible eliminar el archivo PDF físico.',
+          severity: 'ERROR',
+        })
       }
     }
 
@@ -206,6 +207,12 @@ export async function DELETE(
           'ERROR LIMPIANDO REGISTRO PENDIENTE:',
           error
         )
+        await logSystemError({
+          module: 'TRASH',
+          operation: 'CLEAN_PENDING_FILE',
+          message: 'No fue posible limpiar el registro de eliminación pendiente.',
+          severity: 'WARNING',
+        })
       }
     }
 
@@ -237,6 +244,12 @@ export async function DELETE(
       'ERROR ELIMINANDO DOCUMENTO:',
       error
     )
+    await logSystemError({
+      module: 'TRASH',
+      operation: 'DELETE_DOCUMENT',
+      message: 'Error inesperado durante la eliminación definitiva de un documento.',
+      severity: 'ERROR',
+    })
 
     return Response.json(
       {
