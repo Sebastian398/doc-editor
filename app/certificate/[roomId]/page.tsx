@@ -138,7 +138,7 @@ export default function CertificatePage({
             py-3 
             rounded-lg 
             transition">
-            Descargar PDF
+            Descargar
           </a>
           <a
             href={`/verify/${certificate.roomId}`}
@@ -152,7 +152,7 @@ export default function CertificatePage({
               rounded-lg
             "
           >
-            Verificar Certificado
+            Verificar
           </a>
         </div>
         <div className="space-y-6">

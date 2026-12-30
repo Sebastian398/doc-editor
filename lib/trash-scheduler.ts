@@ -22,7 +22,7 @@ export function startTrashScheduler() {
 
   let running = false
   cron.schedule(
-    '0 2 * * *',
+    '0 9 * * *',
     async () => {
   if (running) {
     console.log(
@@ -79,6 +79,6 @@ export function startTrashScheduler() {
   globalThis.trashSchedulerStarted = true
 
   console.log(
-    '[TRASH CRON] Programado diariamente a las 02:00'
+    '[TRASH CRON] Programado diariamente a las 09:00'
   )
 }
