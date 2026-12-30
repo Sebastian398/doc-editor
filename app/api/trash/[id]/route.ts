@@ -104,15 +104,40 @@ export async function DELETE(
       )
     }
 
-    const result = await prisma.room.deleteMany({
+    const result = await prisma.$transaction(async (tx) => {
+
+      // ELIMINAR SALA DEFINITIVAMENTE
+
+      const deleted = await tx.room.deleteMany({
         where: {
-            id,
-            deletedAt: room.deletedAt,
-            deletedById: session.user.id,
-            document: {
-                deletedAt: null,
-            },
+          id,
+          deletedAt: room.deletedAt,
+          deletedById: session.user.id,
+
+          document: {
+            deletedAt: null,
+          },
         },
+      })
+
+      // NO REGISTRAR AUDITORÍA SI NO SE ELIMINÓ
+
+      if (deleted.count === 0) {
+        return deleted
+      }
+
+      // REGISTRAR ELIMINACIÓN HISTÓRICA
+
+      await tx.auditLog.create({
+        data: {
+          userId: session.user.id,
+          entity: 'ROOM',
+          entityId: id,
+          action: 'DELETED',
+        },
+      })
+
+      return deleted
     })
 
     if (result.count === 0) {

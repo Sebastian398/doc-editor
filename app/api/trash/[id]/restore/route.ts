@@ -1,30 +1,17 @@
 import { prisma } from '@/lib/db'
 import { authOptions } from '@/lib/auth'
 import { getServerSession } from 'next-auth'
+import { canManageTrash, isTrashExpired } from '@/lib/trash'
+import { emitDashboardUpdated, emitRoomUpdated, emitFlowUpdated } from '@/lib/socket-emitter'
 
-import {
-  canManageTrash,
-  isTrashExpired,
-} from '@/lib/trash'
-
-import {
-  emitDashboardUpdated,
-  emitRoomUpdated,
-  emitFlowUpdated,
-} from '@/lib/socket-emitter'
-
-// =====================================
 // POST - RESTAURAR SALA
-// =====================================
 
 export async function POST(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // =====================================
-    // 1. VALIDAR SESIÓN
-    // =====================================
+    // VALIDAR SESIÓN
 
     const session = await getServerSession(authOptions)
 
@@ -35,9 +22,7 @@ export async function POST(
       )
     }
 
-    // =====================================
-    // 2. VALIDAR ROL
-    // =====================================
+    // VALIDAR ROL
 
     if (!canManageTrash(session.user.role)) {
       return Response.json(
@@ -49,9 +34,7 @@ export async function POST(
       )
     }
 
-    // =====================================
-    // 3. VALIDAR ID
-    // =====================================
+    // VALIDAR ID
 
     const { id } = await params
 
@@ -62,9 +45,7 @@ export async function POST(
       )
     }
 
-    // =====================================
-    // 4. CONSULTAR SALA
-    // =====================================
+    // CONSULTAR SALA
 
     const room = await prisma.room.findUnique({
       where: { id },
@@ -89,9 +70,7 @@ export async function POST(
       )
     }
 
-    // =====================================
-    // 5. VALIDAR PAPELERA INDIVIDUAL
-    // =====================================
+    // VALIDAR PAPELERA INDIVIDUAL
 
     if (room.deletedById !== session.user.id) {
       return Response.json(
@@ -103,9 +82,7 @@ export async function POST(
       )
     }
 
-    // =====================================
-    // 6. VALIDAR ESTADO
-    // =====================================
+    // VALIDAR ESTADO
 
     if (!room.deletedAt) {
       return Response.json(
@@ -117,9 +94,7 @@ export async function POST(
       )
     }
 
-    // =====================================
-    // 7. VALIDAR DOCUMENTO
-    // =====================================
+    // VALIDAR DOCUMENTO
 
     if (room.document.deletedAt) {
       return Response.json(
@@ -131,9 +106,7 @@ export async function POST(
       )
     }
 
-    // =====================================
-    // 8. VALIDAR RETENCIÓN
-    // =====================================
+    // VALIDAR RETENCIÓN
 
     if (isTrashExpired(room.deletedAt)) {
       return Response.json(
@@ -145,11 +118,11 @@ export async function POST(
       )
     }
 
-    // =====================================
-    // 9. RESTAURAR SALA
-    // =====================================
+    // RESTAURAR SALA
 
-    const result = await prisma.room.updateMany({
+    const result = await prisma.$transaction(async (tx) => {
+
+    const restored = await tx.room.updateMany({
       where: {
         id,
         deletedAt: room.deletedAt,
@@ -166,6 +139,26 @@ export async function POST(
       },
     })
 
+    // EVITAR AUDITORÍA SI NO SE RESTAURÓ
+
+    if (restored.count === 0) {
+      return restored
+    }
+
+    // REGISTRAR RESTAURACIÓN HISTÓRICA
+
+    await tx.auditLog.create({
+      data: {
+        userId: session.user.id,
+        entity: 'ROOM',
+        entityId: id,
+        action: 'RESTORED',
+      },
+    })
+
+    return restored
+  })
+
     if (result.count === 0) {
       return Response.json(
         {
@@ -176,9 +169,7 @@ export async function POST(
       )
     }
 
-    // =====================================
-    // 10. NOTIFICAR CAMBIOS
-    // =====================================
+    // NOTIFICAR CAMBIOS
 
     try {
       emitDashboardUpdated()
@@ -192,9 +183,7 @@ export async function POST(
       )
     }
 
-    // =====================================
-    // 11. RESPUESTA
-    // =====================================
+    // RESPUESTA
 
     return Response.json({
       success: true,

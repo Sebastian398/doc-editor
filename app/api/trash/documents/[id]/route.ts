@@ -151,6 +151,17 @@ export async function DELETE(
         update: {},
       })
 
+      // REGISTRAR ELIMINACIÓN HISTÓRICA
+
+      await tx.auditLog.create({
+        data: {
+          userId: session.user.id,
+          entity: 'DOCUMENT',
+          entityId: id,
+          action: 'DELETED',
+        },
+      })
+
       return deleted
     })
 

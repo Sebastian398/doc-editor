@@ -86,17 +86,41 @@ export async function POST(
       )
     }
 
-    const result = await prisma.document.updateMany({
-      where: {
-        id,
-        deletedAt: document.deletedAt,
-        deletedById: session.user.id,
-      },
+    const result = await prisma.$transaction(async (tx) => {
 
-      data: {
-        deletedAt: null,
-        deletedById: null,
-      },
+      // RESTAURAR DOCUMENTO
+
+      const restored = await tx.document.updateMany({
+        where: {
+          id,
+          deletedAt: document.deletedAt,
+          deletedById: session.user.id,
+        },
+
+        data: {
+          deletedAt: null,
+          deletedById: null,
+        },
+      })
+
+      // EVITAR AUDITORÍA SI NO SE RESTAURÓ
+
+      if (restored.count === 0) {
+        return restored
+      }
+
+      // REGISTRAR RESTAURACIÓN HISTÓRICA
+
+      await tx.auditLog.create({
+        data: {
+          userId: session.user.id,
+          entity: 'DOCUMENT',
+          entityId: id,
+          action: 'RESTORED',
+        },
+      })
+
+      return restored
     })
 
     if (result.count === 0) {
