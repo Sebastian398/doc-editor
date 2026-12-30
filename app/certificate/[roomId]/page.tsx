@@ -1,6 +1,8 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { ArrowLeft } from 'lucide-react'
 import { UAParser } from 'ua-parser-js'
 import QRCode from 'react-qr-code'
 
@@ -19,6 +21,8 @@ type CertificateType = {
   documentHashMatch: boolean
   responseHashMatch: boolean
   roomCompleted: boolean
+  roomLink: string
+
 }
 
 export default function CertificatePage({
@@ -31,6 +35,7 @@ export default function CertificatePage({
 
   const [certificate, setCertificate] = useState<CertificateType | null>(null)
   const [loading, setLoading] = useState(true)
+  const router = useRouter()
 
   useEffect(() => {
     async function load() {
@@ -123,9 +128,23 @@ export default function CertificatePage({
   return (
     <div className="min-h-screen bg-gray-100 p-8 text-gray-800">
       <div className="max-w-4xl mx-auto bg-white rounded-xl shadow p-8">
-        <h1 className="text-4xl font-bold text-center mb-8">
-          Certificado de verificación de documento digital
-        </h1>
+        <div className="flex items-center gap-4 mb-8">
+
+          <button
+            type="button"
+            onClick={() => router.push(`/room/${certificate.roomLink}`)}
+            aria-label="Volver a la sala"
+            className="shrink-0 inline-flex items-center justify-center rounded-lg p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition"
+          >
+            <ArrowLeft size={31} />
+          </button>
+
+          <h1 className="flex-1 text-2xl sm:text-3xl font-bold text-gray-800">
+            Certificado de verificación de documento digital
+          </h1>
+
+        </div>
+
         <div className="flex gap-4 mb-8">
           <a
             href={`/api/certificate-pdf/${certificate.roomId}`} 

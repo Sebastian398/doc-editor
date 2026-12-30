@@ -52,9 +52,7 @@ export async function GET(
       roomCompleted,
     } = verification
 
-    // =====================================
-    // 4. RESPUESTA
-    // =====================================
+    // RESPUESTA
 
     return Response.json(
       {
@@ -62,29 +60,23 @@ export async function GET(
 
         roomId: certificate.roomId,
 
-        documentName:
-          certificate.room.document.name,
+        roomLink: certificate.room.link,
 
-        documentHash:
-          certificate.documentHash,
+        documentName: certificate.room.document.name,
 
-        responseHash:
-          certificate.responseHash,
+        documentHash: certificate.documentHash,
 
-        signedAt:
-          certificate.signedAt,
+        responseHash: certificate.responseHash,
 
-        ipAddress:
-          certificate.ipAddress,
+        signedAt: certificate.signedAt,
 
-        userAgent:
-          certificate.userAgent,
+        ipAddress: certificate.ipAddress,
 
-        signerName:
-          certificate.signerName,
+        userAgent: certificate.userAgent,
 
-        signerEmail:
-          certificate.signerEmail,
+        signerName: certificate.signerName,
+
+        signerEmail: certificate.signerEmail,
 
         valid,
 

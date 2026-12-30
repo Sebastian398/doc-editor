@@ -550,7 +550,7 @@ export default function TrashPage() {
                         className="text-gray-600 hover:text-black"
                         aria-label="Volver al Dashboard"
                     >
-                        <ArrowLeft size={26} />
+                        <ArrowLeft size={31} />
                     </button>
 
                     <div className="flex items-center gap-3">
