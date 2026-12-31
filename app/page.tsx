@@ -2,7 +2,8 @@
 
 import {FileText, ExternalLink, Pencil, Trash2, Search, Trophy, Activity} from 'lucide-react'
 import DocumentActivityChart from '@/components/DocumentActivityChart'
-import { Download, Menu, X, Copy, ShieldCheck, } from 'lucide-react'
+import { Download, Menu, X, Copy } from 'lucide-react'
+import RoleTutorial from '@/components/RoleTutorial'
 import {useSession, signOut,} from 'next-auth/react'
 import { socket } from '@/lib/socket-client'
 import { useEffect, useState } from 'react'
@@ -73,6 +74,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [tutorialOpen, setTutorialOpen] = useState(false)
   const [statusFilter, setStatusFilter] =
   useState<
     'all' |
@@ -91,6 +93,25 @@ export default function Home() {
       timeZone: 'America/Bogota',
     },
   })
+
+  // =====================================
+  // TUTORIAL AUTOMÁTICO POR USUARIO
+  // =====================================
+
+  useEffect(() => {
+    const userId = session?.user?.id
+
+    if (!userId) return
+
+    const storageKey = `doc-editor-tutorial-v1-${userId}`
+
+    const completed = localStorage.getItem(storageKey)
+
+    if (completed !== 'completed') {
+      setTutorialOpen(true)
+    }
+  }, [session?.user?.id])
+
   
   useEffect(() => {
     async function loadDashboard() {
@@ -248,13 +269,59 @@ export default function Home() {
   useEffect(() => { roomsRef.current = rooms }, [rooms])
 
   useEffect(() => {
-    const handleDashboardUpdate = async () => {
-      await refreshDashboard()
-      await refreshOpenedRooms()
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let updating = false
+
+    let pendingDashboard = false
+    let pendingRooms = false
+    let active = true
+
+    const scheduleUpdate = () => {
+      if (timer || updating) return
+
+      timer = setTimeout(async () => {
+        timer = null
+
+        if (!active) return
+
+        updating = true
+
+        const updateDashboard = pendingDashboard
+        const updateRooms = pendingRooms
+
+        pendingDashboard = false
+        pendingRooms = false
+
+        try {
+          if (updateDashboard) {
+            await refreshDashboard()
+          }
+
+          if (updateRooms) {
+            await refreshOpenedRooms()
+          }
+        } finally {
+          updating = false
+
+          if (
+            active &&
+            (pendingDashboard || pendingRooms)
+          ) {
+            scheduleUpdate()
+          }
+        }
+      }, 350)
     }
 
-    const handleRoomUpdate = async () => {
-      await refreshOpenedRooms()
+    const handleDashboardUpdate = () => {
+      pendingDashboard = true
+      pendingRooms = true
+      scheduleUpdate()
+    }
+
+    const handleRoomUpdate = () => {
+      pendingRooms = true
+      scheduleUpdate()
     }
 
     socket.on(
@@ -268,6 +335,12 @@ export default function Home() {
     )
 
     return () => {
+      active = false
+
+      if (timer) {
+        clearTimeout(timer)
+      }
+
       socket.off(
         'dashboard-updated',
         handleDashboardUpdate
@@ -637,7 +710,6 @@ export default function Home() {
             </div>
 
             <div className="flex items-center gap-1">
-
               <Link
                 href="/upload"
                 className="
@@ -1440,6 +1512,28 @@ export default function Home() {
           </div>
         )}
       </main>
+
+      {tutorialOpen &&
+        session?.user?.id &&
+        session?.user?.role && (
+          <RoleTutorial
+            role={
+              session.user.role as
+                | 'ADMIN'
+                | 'MANAGER'
+                | 'USER'
+            }
+            onClose={() => {
+              const storageKey = `doc-editor-tutorial-v1-${session.user.id}`
+
+              localStorage.setItem(
+                storageKey,
+                'completed'
+              )
+              setTutorialOpen(false)
+            }}
+          />
+        )}
     </div>
   )
 }
