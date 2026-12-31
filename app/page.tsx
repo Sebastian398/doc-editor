@@ -2,12 +2,10 @@
 
 import {FileText, ExternalLink, Pencil, Trash2, Search, Trophy, Activity} from 'lucide-react'
 import DocumentActivityChart from '@/components/DocumentActivityChart'
+import { Download, Menu, X, Copy, ShieldCheck, } from 'lucide-react'
 import {useSession, signOut,} from 'next-auth/react'
 import { socket } from '@/lib/socket-client'
 import { useEffect, useState } from 'react'
-import { Download } from 'lucide-react'
-import { Menu, X } from 'lucide-react'
-import { Copy } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { useRef } from 'react'
 import Swal from 'sweetalert2'
@@ -656,21 +654,35 @@ export default function Home() {
               </Link>
 
               {session?.user?.role === 'ADMIN' && (
+                <>
+                  <Link
+                    href="/admin/users"
+                    className="
+                      px-3
+                      py-2
+                      rounded-xl
+                      text-gray-600
+                      hover:bg-slate-200
+                      transition
+                    "
+                  >
+                    Usuarios
+                  </Link>
 
-                <Link
-                  href="/admin/users"
-                  className="
-                    px-3
-                    py-2
-                    rounded-xl
-                    text-gray-600
-                    hover:bg-slate-200
-                    transition
-                  "
-                >
-                  Usuarios
-                </Link>
-
+                  <Link
+                    href="/admin/audit"
+                    className="
+                      px-3
+                      py-2
+                      rounded-xl
+                      text-gray-600
+                      hover:bg-slate-200
+                      transition
+                    "
+                  >
+                    Auditoría
+                  </Link>
+                </>
               )}
 
               <Link
@@ -779,21 +791,40 @@ export default function Home() {
               </Link>
 
               {session?.user?.role === 'ADMIN' && (
-                <Link
-                  href="/admin/users"
-                  className="
-                    w-full
-                    text-center
-                    px-4
-                    py-3
-                    rounded-xl
-                    text-slate-700
-                    hover:bg-slate-200
-                    transition
+                <>
+                  <Link
+                    href="/admin/users"
+                    className="
+                      w-full
+                      text-center
+                      px-4
+                      py-3
+                      rounded-xl
+                      text-slate-700
+                      hover:bg-slate-200
+                      transition
                     "
-                >
-                  Usuarios
-                </Link>
+                  >
+                    Usuarios
+                  </Link>
+
+                  <Link
+                    href="/admin/audit"
+                    onClick={() => setMenuOpen(false)}
+                    className="
+                      w-full
+                      text-center
+                      px-4
+                      py-3
+                      rounded-xl
+                      text-slate-700
+                      hover:bg-slate-200
+                      transition
+                    "
+                  >
+                    Auditoría
+                  </Link>
+                </>
               )}
 
               <Link

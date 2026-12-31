@@ -293,16 +293,14 @@ export default function AuditPage() {
                 flex items-center justify-center
                 w-11 h-11 shrink-0
                 rounded-xl
-                bg-white
                 border border-gray-200
                 text-gray-600
                 shadow-sm
-                hover:bg-blue-50
-                hover:text-blue-700
+                hover:bg-gray-50
                 transition
               "
             >
-              <ArrowLeft size={24} />
+              <ArrowLeft size={31} />
             </button>
 
             <div
