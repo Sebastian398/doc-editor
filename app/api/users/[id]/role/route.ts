@@ -79,6 +79,14 @@ export async function PATCH(
     const updated = await tx.user.update({
       where: { id },
       data: { role },
+
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        active: true,
+      },
     })
 
     await tx.auditLog.create({
