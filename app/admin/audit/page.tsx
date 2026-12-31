@@ -39,6 +39,8 @@ const actionStyles: Record<string, string> = {
 
   UPDATED: 'bg-yellow-200 text-yellow-600',
 
+  ROLE_CHANGED: 'bg-yellow-100 text-yellow-600',
+
   COMPLETED: 'bg-blue-100 text-blue-700',
 
   TRASHED: 'bg-orange-200 text-orange-700',
@@ -55,6 +57,7 @@ const actionLabels: Record<string, string> = {
   TRASHED: 'Papelera',
   RESTORED: 'Restaurado',
   DELETED: 'Eliminado',
+  ROLE_CHANGED: 'Cambio de rol',
 }
 
 // COMPONENTE PRINCIPAL
@@ -297,6 +300,7 @@ export default function AuditPage() {
               <option value="TRASHED">Enviado a papelera</option>
               <option value="RESTORED">Restauración</option>
               <option value="DELETED">Eliminación definitiva</option>
+              <option value="ROLE_CHANGED">Cambio de rol</option>
             </select>
 
           </div>

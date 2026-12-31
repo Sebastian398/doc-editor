@@ -36,11 +36,65 @@ export async function PATCH(
 
   const { id } = await params
 
-  const user = await prisma.user.update({
+  // VALIDAR ROL
 
-    where: {id,},
+  if (
+    !['ADMIN', 'MANAGER', 'USER'].includes(role)
+  ) {
+    return Response.json(
+      { error: 'Rol inválido' },
+      { status: 400 }
+    )
+  }
 
-    data: {role,},
+  // CONSULTAR USUARIO ACTUAL
+
+  const currentUser = await prisma.user.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      role: true,
+    },
+  })
+
+  if (!currentUser) {
+    return Response.json(
+      { error: 'Usuario no encontrado' },
+      { status: 404 }
+    )
+  }
+
+  // EVITAR REGISTROS SI NO CAMBIÓ EL ROL
+
+  if (currentUser.role === role) {
+    return Response.json({
+      success: true,
+      message: 'El usuario ya tiene ese rol.',
+    })
+  }
+
+  // ACTUALIZAR Y AUDITAR
+
+  const user = await prisma.$transaction(async (tx) => {
+    const updated = await tx.user.update({
+      where: { id },
+      data: { role },
+    })
+
+    await tx.auditLog.create({
+      data: {
+        userId: session.user.id,
+        entity: 'USER',
+        entityId: id,
+        action: 'ROLE_CHANGED',
+        details: JSON.stringify({
+          previousRole: currentUser.role,
+          newRole: role,
+        }),
+      },
+    })
+
+    return updated
   })
 
   return Response.json(user)
